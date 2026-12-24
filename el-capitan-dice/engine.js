@@ -3,9 +3,10 @@
 (function (root) {
   // A table's seed starts with the name of its rules, so a game already under way keeps its own.
   // shared: one player rolls for the table. limit: penalties can end the game. stack: each mark in a column is worth more
-  // than the last. times: a column's points are multiplied by its marks. short: marks that open a short column's last number.
+  // than the last. times: a column's points are multiplied by its marks. need: marks that open a column's last number (short: only at big tables).
   // penalty: points a roller loses for marking nothing. hills: the older up-and-back trails.
   const RULES = {
+    'brisk-': { shared: true, limit: true, stack: true, times: true, need: 4, penalty: 20 },
     'steady-': { shared: true, limit: true, stack: true, times: true, short: 4, penalty: 20 },
     'times-': { shared: true, limit: true, stack: true, times: true },
     'stack-': { shared: true, limit: true, stack: true },
@@ -14,7 +15,7 @@
     'slopes-': {},
     'hills-': { hills: true },
   };
-  const SEED = 'steady-';
+  const SEED = 'brisk-';
   const rulesFor = seed => RULES[/^[a-z]+-/.exec(seed)?.[0]];
   const known = seed => !!rulesFor(seed);
   const COLORS = ['Plum', 'Green', 'Clay', 'Blue'];
@@ -53,7 +54,7 @@
   const newPlayer = () => [[], [], [], []];
   const last = marks => marks.at(-1) ?? -1;
   // The last number on a trail closes it for everyone. It takes a few marks on the trail first.
-  const need = (st, trail) => trail.length === SHORT[0].length && st.short || NEED[trail.length];
+  const need = (st, trail) => st.need || trail.length === SHORT[0].length && st.short || NEED[trail.length];
   const penalty = st => st.penalty ?? OLD_PENALTY;
   const open = (st, trail, marks) => marks.length >= need(st, trail);
   const shut = (trail, marks) => last(marks) === trail.length - 1;

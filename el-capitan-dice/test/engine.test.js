@@ -7,7 +7,7 @@ const run = (a, b) => Array.from({ length: Math.abs(a - b) + 1 }, (_, i) => a + 
 a.deepEqual(long, [run(2, 12), run(2, 12), run(12, 2), run(12, 2)]);
 a.deepEqual(short, [run(2, 10), run(2, 10), run(10, 2), run(10, 2)]);
 const rules = E.replay(table(6, E.SEED), {}), needs = (st, trails) => trails.map(l => E.need(st, l));
-a.deepEqual(needs(rules, long), [5, 5, 5, 5]); a.deepEqual(needs(rules, short), [4, 4, 4, 4]); a.deepEqual(needs({}, short), [3, 3, 3, 3]); // 3 at tables from before
+a.deepEqual(needs(rules, long), [4, 4, 4, 4]); a.deepEqual(needs({ short: 4 }, long), [5, 5, 5, 5]); a.deepEqual(needs({ short: 4 }, short), [4, 4, 4, 4]); a.deepEqual(needs(rules, short), [4, 4, 4, 4]); a.deepEqual(needs({}, short), [3, 3, 3, 3]); // 3 at tables from before
 a.equal(E.penalty(rules), 20); a.equal(E.penalty({}), 2);
 // games started on the hill trails keep them
 const hills = E.trailsFor({ order: Array(3), seed: 'hills-' + 'x' });
@@ -19,8 +19,8 @@ const at = l => l.map(m => [m.k, m.i]), none = [[], [], [], []], on = (trails, m
 a.deepEqual(at(E.moves(on(long), none, [3, 3, 1, 1, 1, 1], false)), [[0, 4], [1, 4], [2, 6], [3, 6]]);
 a.deepEqual(at(E.moves(on(long), none, [3, 4, 2, 6, 1, 1], true)), [[0, 3], [0, 4], [1, 7], [1, 8], [2, 7], [2, 8], [3, 7], [3, 8]]); // each trail with its own die
 a.deepEqual(at(E.moves(on(long), [[4], [3], [8], []], [3, 3, 1, 1, 1, 1], false)), [[1, 4], [3, 6]]); // never back
-const closing = (trails, marks) => E.moves(on(trails, { short: 4 }), [marks, [], [], []], trails === long ? [6, 6, 1, 1, 1, 1] : [5, 5, 1, 1, 1, 1], false).some(m => m.k === 0);
-a(!closing(long, [0, 1, 2, 3])); a(closing(long, [0, 1, 2, 3, 4])); a(!closing(short, [0, 1, 2])); a(closing(short, [0, 1, 2, 3]));
+const closing = (trails, marks) => E.moves(on(trails, { need: 4 }), [marks, [], [], []], trails === long ? [6, 6, 1, 1, 1, 1] : [5, 5, 1, 1, 1, 1], false).some(m => m.k === 0);
+a(!closing(long, [0, 1, 2])); a(closing(long, [0, 1, 2, 3])); a(!closing(short, [0, 1, 2])); a(closing(short, [0, 1, 2, 3]));
 a.deepEqual(E.play(on(long), none, [3, 3, 1, 1, 1, 1], { c: [0, 0], e: 'junk' }), none); // anything illegal is a skip
 a.deepEqual(E.play(on(long), none, [3, 3, 1, 1, 1, 1], { c: [2, 6], e: [3, 8] }), [[], [], [6], [8]]);
 
