@@ -37,26 +37,21 @@ h2{font-size:24px}
 #ask{display:flex;align-items:center;gap:16px;background:var(--snow);color:var(--ink);border-radius:14px;padding:10px}#ask div{flex:0 0 46%;max-width:220px}#ask svg{display:block;width:100%;height:auto}#ask p{font-weight:700}#ask b{display:block;font-size:clamp(26px,8vw,42px);letter-spacing:.04em}
 /* game */
 #game{flex:1;display:flex;flex-direction:column;width:100%;max-width:620px;margin:0 auto}
-#who{display:flex;gap:6px;overflow-x:auto;padding:7px 10px 0}
+#who{display:flex;gap:6px;overflow-x:auto;padding:7px 10px}
 #who button{flex:none;padding:4px 12px;border-radius:22px;font-size:15px}#who button:first-child{margin-left:auto}#who button:last-child{margin-right:auto}
 #who button[aria-pressed=true]{background:var(--snow);color:var(--ink)}
 #who .busy::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--glow);margin-right:6px}
-#say{font:400 clamp(15px,4.3vw,19px)/1.2 "Alfa Slab One",Rockwell,serif;text-align:center;padding:7px 10px 8px;overflow-wrap:anywhere}#say:empty{display:none}
-#sheet{flex:1;display:grid;grid-auto-rows:minmax(86px,1fr);max-height:640px;--d:min(34px,8.5vw);--pad:26px}
-.trail{position:relative;overflow:hidden;background:color-mix(in srgb,var(--c) 45%,var(--deep))}
-.trail svg{position:absolute;left:0;width:100%;top:var(--pad);height:calc(100% - 2*var(--pad));overflow:visible}.trail path{fill:var(--c)}
-/* The button is a wide touch target; the i inside is the stone you see. */
-.stone{position:absolute;top:calc(var(--pad) + (100% - 2*var(--pad))*var(--y) - 22px);height:44px;padding:0;background:none;display:grid;place-items:center;border-radius:0}.stone:disabled{opacity:1}
-.stone i{display:grid;place-items:center;width:var(--d);height:var(--d);border-radius:50%;background:var(--snow);color:var(--ink);font:400 17px/1 "Alfa Slab One",Rockwell,serif}
-.stone.end i{background:var(--lamp)}/* The label sits under a closing number near the top of its trail, and over one near the bottom. */
-.stone.end::after{content:"Close\a" attr(data-need);white-space:pre;text-align:center;position:absolute;left:50%;translate:-50%;bottom:calc(50% + var(--d)/2 + 1px);font:700 13px/14px Cabin,sans-serif;color:var(--lamp);text-shadow:0 0 3px var(--ink),0 0 3px var(--ink)}.high .stone.end::after{bottom:auto;top:calc(50% + var(--d)/2 + 2px)}
-.stone.end.open::after{content:"Close";background:var(--lamp);color:var(--ink);text-shadow:none;border-radius:4px;padding:0 2px;margin-block:7px}.trail.shut .stone::after{content:none}
-.stone.end.open::before{background:var(--lamp);color:var(--ink);text-shadow:none;border-radius:4px;padding:0 2px;bottom:calc(50% + var(--d)/2 + 7px)}.trail.shut .stone::before,.trail.shut .stone::after{content:none}
-.stone.gone i{background:#0004;color:#fff5e8b8}.stone.on i{background:var(--ink);color:var(--lamp);box-shadow:inset 0 0 0 3px var(--lamp)}
-.choosing .stone:not(.can,.on,.gone) i{opacity:.62}
-.stone.can{z-index:2}.stone.can i{box-shadow:0 0 0 3px var(--ink),0 0 0 6px var(--lamp);animation:pulse .6s ease-in-out infinite alternate}
-.trail.shut{filter:saturate(.25) brightness(.7)}.trail>b{position:absolute;left:25%;bottom:6px;translate:-50%;background:var(--ink);border-radius:14px;padding:3px 14px}.trail.up>b{left:75%}
-@keyframes pulse{to{transform:scale(1.1)}}
+#say{font:400 clamp(15px,4.3vw,19px)/1.2 "Alfa Slab One",Rockwell,serif;text-align:center;padding:0 10px 7px;overflow-wrap:anywhere}#say:empty{display:none}
+#sheet{flex:1;display:grid;grid-template-columns:repeat(4,1fr);gap:7px;padding:4px 9px 9px;min-height:380px;max-height:680px}
+.trail{position:relative;display:flex;flex-direction:column;gap:3px}
+.stone{flex:1;min-height:0;padding:0;display:flex;align-items:center;justify-content:center;gap:7px;border-radius:8px;background:var(--c);color:var(--snow);font:400 20px/1 "Alfa Slab One",Rockwell,serif}.stone:disabled{opacity:1}
+.stone small{font:700 12px/12px Cabin,sans-serif}
+.stone.end{background:var(--lamp);color:var(--ink);border-radius:8px 8px 20px 20px}
+.stone.gone{background:#ffffff10;color:#fff5e8a0}.stone.on{background:var(--snow);color:var(--ink)}
+.choosing .stone:not(.can,.on,.gone){opacity:.55}
+.stone.can{z-index:2;box-shadow:0 0 0 2px var(--ink),0 0 0 5px var(--lamp);animation:pulse .6s ease-in-out infinite alternate}
+.trail.shut{filter:saturate(.25) brightness(.7)}.trail>b{position:absolute;left:50%;top:50%;translate:-50% -50%;background:var(--ink);border-radius:14px;padding:4px 10px;font-size:15px}
+@keyframes pulse{to{transform:scale(1.05)}}
 #tray{position:sticky;bottom:0;z-index:3;background:var(--deep);padding:10px 14px max(12px,env(safe-area-inset-bottom));display:grid;gap:9px}
 #dice{display:flex;gap:7px;align-items:center;justify-content:center;min-height:46px}
 #dice svg{width:42px;height:42px;flex:none}
@@ -103,14 +98,14 @@ dialog h3{margin:0 0 6px;font-size:17px}
   <ol><li><b>Everyone rolls at once,</b> each with their own six dice.</li>
   <li><b>First mark:</b> add your two white dice and mark that number on any trail.</li>
   <li><b>Second mark:</b> add one white die to one colored die and mark that number on the trail of that color.</li>
-  <li><b>Move left to right.</b> You can’t go back to a number you skipped. You can always skip a mark.</li></ol>
-  <ul><li><b>Closing a trail:</b> the gold number at the end of each trail closes it for everyone once the round is over. You need enough marks on that trail first; the count by the gold number shows how many: 5 with up to five players, 3 with six or more. It’s worth 3 points, and every other number is worth 1.</li>
+  <li><b>Move top to bottom.</b> You can’t go back to a number you skipped. You can always skip a mark.</li></ol>
+  <ul><li><b>Closing a trail:</b> the gold number at the bottom of each trail closes it for everyone once the round is over. You need enough marks on that trail first; the count beside it shows how many: 5 with up to five players, 3 with six or more. It’s worth 3 points, and every other number is worth 1.</li>
   <li><b>Winning:</b> the game ends when two trails are closed, and the most points wins. Ties go to whoever closed more trails, then to the longest run without a skip.</li>
   <li><b>Bigger tables:</b> with six or more players, the trails run between 2 and 10 instead of 2 and 12.</li></ul>
   <button class="go" id="rulesX">Got it</button></dialog>
-<script src="engine.js?v=1798111800"></script>
+<script src="engine.js?v=1798126170"></script>
 <script src="lib/mqtt.min.js"></script>
 <script src="lib/qrcode.js"></script>
-<script src="net.js?v=1798111800"></script>
-<script src="app.js?v=1798111800"></script>
+<script src="net.js?v=1798126170"></script>
+<script src="app.js?v=1798126170"></script>
 </body></html>

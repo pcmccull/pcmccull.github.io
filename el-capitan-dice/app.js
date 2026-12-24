@@ -119,15 +119,15 @@ function paintLobby() {
 // ---- game ----
 const pips = [[], [4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
 const die = (n, bg, fg, label, off) => `<svg class="${off ? 'off' : ''}" viewBox="0 0 42 42" role="img" aria-label="${label} ${n}"><rect x="1" y="1" width="40" height="39" rx="9" fill="#0006"/><rect x="1" y="0" width="40" height="38" rx="9" fill="${bg}"/>${pips[n].map(p => `<circle cx="${11 + p % 3 * 10}" cy="${9 + Math.floor(p / 3) * 10}" r="3.7" fill="${fg}"/>`).join('')}</svg>`;
-// Side view of a trail: a number's height is its value, so you can see it climb and drop.
+// A trail is a tower: its first number is at the top and its closing number at the bottom.
 function trail(st, p, k, list) {
-  const l = st.trails[k], marks = p[k], lo = Math.min(...l), hi = Math.max(...l), y = n => (hi - n) / (hi - lo) * 100, w = 98 / l.length;
-  const line = l.map((n, i) => `${1 + (i + .5) * w},${y(n)}`).join(' ');
-  return `<section class="trail ${st.closed[k] ? 'shut' : ''} ${l[1] > l[0] ? 'up' : ''} ${l.at(-1) * 2 > lo + hi ? 'high' : ''}" style="--c:var(--t${k})" aria-label="${E.COLORS[k]} trail"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M-1 ${y(l[0])}L${line} 101 ${y(l.at(-1))}V400H-1Z"/></svg>${l.map((n, i) => {
+  const l = st.trails[k], marks = p[k], shut = st.closed[k];
+  return `<section class="trail ${shut ? 'shut' : ''}" style="--c:var(--t${k})" aria-label="${E.COLORS[k]} trail">${l.map((n, i) => {
     const on = marks.includes(i), end = i === l.length - 1, can = list.some(m => m.k === k && m.i === i), open = E.open(l, marks);
-    const cls = [end && 'end', end && open && 'open', on ? 'on' : i < E.last(marks) && 'gone', can && 'can'].filter(Boolean).join(' ');
-    return `<button class="stone ${cls}" style="left:${1 + i * w}%;width:${w}%;--y:${y(n) / 100}" ${can ? '' : 'disabled'} data-do="stone" data-k="${k}" data-i="${i}" ${end ? `data-need="${open ? '' : `${marks.length}/${E.need(l)}`}"` : ''} aria-label="${E.COLORS[k]} ${n}${end ? `, closes the trail${open ? '' : ` after ${E.need(l)} marks`}` : ''}${on ? ', marked' : can ? ', available' : ''}"><i>${n}</i></button>`;
-  }).join('')}${st.closed[k] ? '<b>Closed</b>' : ''}</section>`;
+    const cls = [end && 'end', on ? 'on' : i < E.last(marks) && 'gone', can && 'can'].filter(Boolean).join(' ');
+    const note = end && !shut ? `<small>Close${open ? '' : `<br>${marks.length}/${E.need(l)}`}</small>` : '';
+    return `<button class="stone ${cls}" ${can ? '' : 'disabled'} data-do="stone" data-k="${k}" data-i="${i}" aria-label="${E.COLORS[k]} ${n}${end ? `, closes the trail${open ? '' : ` after ${E.need(l)} marks`}` : ''}${on ? ', marked' : can ? ', available' : ''}">${n}${note}</button>`;
+  }).join('')}${shut ? '<b>Closed</b>' : ''}</section>`;
 }
 const list = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l.at(-1) : l[0];
 function paintGame() {
@@ -144,7 +144,7 @@ function paintGame() {
     can = !second ? first : draft.e ? [] : E.moves(st.trails, st.closed, p, roll, true);
   }
   $('who').innerHTML = game.order.map(id => `<button data-do="view" data-id="${esc(id)}" aria-pressed="${id === who}" class="${st.waiting.includes(id) ? 'busy' : ''}">${esc(nameOf(id))} ${E.score(st.trails, id === who ? p : st.P[id])}</button>`).join('');
-  $('say').textContent = st.over ? '' : who !== actor && view ? `${nameOf(who)}’s sheet` : my.length > 1 && actor ? `${nameOf(actor)}’s turn` : st.news.length && !draft.c ? st.news.map(x => `${list(x.by.map(nameOf))} closed ${E.COLORS[x.k]}`).join('. ') : 'Most points wins. 2 closed trails end it.';
+  $('say').textContent = st.over ? '' : who !== actor && view ? `${nameOf(who)}’s sheet` : my.length > 1 && actor ? `${nameOf(actor)}’s turn` : '';
   $('sheet').className = playing ? 'choosing' : '';
   $('sheet').innerHTML = st.trails.map((_, k) => trail(st, p, k, can)).join('');
 
@@ -153,7 +153,10 @@ function paintGame() {
   let text = '', btn = '';
   if (st.over) btn = `${game.next ? '<button class="go" data-do="next">Go to the rematch</button>' : my.length ? '<button class="go" data-do="again">Play again</button>' : ''}<button data-do="leave">Back to tables</button>`;
   else if (who !== actor && actor) btn = '<button class="go" data-do="view" data-id="">Back to my sheet</button>';
-  else if (actor && !roll) btn = '<button class="go" data-do="roll">Roll</button>';
+  else if (actor && !roll) {
+    text = st.news.map(x => `${list(x.by.map(nameOf))} closed ${E.COLORS[x.k]}`).join('. ');
+    btn = '<button class="go" data-do="roll">Roll</button>';
+  }
   else if (playing) {
     const sum = roll[0] + roll[1], undo = draft.c ? '<button data-do="undo">Undo</button>' : '';
     text = !second ? `Tap ${/^(8|11)$/.test(sum) ? 'an' : 'a'} ${sum}` : can.length ? 'White + color: tap one' : draft.c?.length || draft.e ? '' : 'No match';
