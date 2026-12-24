@@ -63,7 +63,8 @@ function cheer(x, y) {
   try { const u = new SpeechSynthesisUtterance(word + '!'); u.lang = 'en-US'; u.rate = 1.1; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch {}
 }
 const act = f => async (...a) => { if (busy) return; busy = true; try { await f(...a); } catch (e) { fail(e); } finally { busy = false; paint(); } };
-const mine = () => Object.keys(seats).filter(id => seats[id].o === me).sort((a, b) => (seats[a].at || 0) - (seats[b].at || 0));
+const seated = () => Object.keys(seats).sort((a, b) => (seats[a].at || 0) - (seats[b].at || 0));
+const mine = () => seated().filter(id => seats[id].o === me);
 const nameOf = id => clean(seats[id]?.name || (game?.bots || []).find(b => b.id === id)?.name) || 'Player';
 const myName = () => clean($('name').value) || 'Player';
 const show = id => { for (const x of ['home', 'lobby', 'game']) $(x).hidden = x !== id; $('leaveBtn').hidden = id === 'home'; };
@@ -103,7 +104,7 @@ const create = async (st, bots, names, extra = {}) => {
 const inviteUrl = () => `${location.origin}${location.pathname}#${gid}`;
 function paintLobby() {
   const typed = $('joinName'), focus = typed && document.activeElement === typed; if (typed) { $('name').value = typed.value; mem.set('name', typed.value); }
-  const ids = Object.keys(seats).sort((a, b) => (seats[a].at || 0) - (seats[b].at || 0)), bots = game.bots || [], n = ids.length + bots.length, my = mine(), onPhone = store === local;
+  const ids = seated(), bots = game.bots || [], n = ids.length + bots.length, my = mine(), onPhone = store === local;
   $('lobbyT').textContent = onPhone ? 'Who is playing?' : `${clean(game.host) || 'Player'}’s table`;
   $('lobbyP').textContent = onPhone ? 'Add friends to pass this phone around, or add bots.' : web ? 'Friends scan the square with their phone camera, or open the game and type the room code. Start when everyone is here.' : 'Friends open this same page and tap Join. Start when everyone is here.';
   const ask = web && !onPhone ? gid : '';
@@ -118,6 +119,7 @@ function paintLobby() {
 
 // ---- game ----
 const pips = [[], [4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
+const ROLLER = '<svg viewBox="0 0 20 20" role="img" aria-label="Rolling"><rect width="20" height="20" rx="5" fill="#ffd27a" stroke="#10272f"/><g fill="#10272f"><circle cx="6" cy="6" r="2"/><circle cx="10" cy="10" r="2"/><circle cx="14" cy="14" r="2"/></g></svg>';
 const die = (n, bg, fg, label, off) => `<svg class="${off ? 'off' : ''}" viewBox="0 0 42 42" role="img" aria-label="${label} ${n}"><rect x="1" y="1" width="40" height="39" rx="9" fill="#0006"/><rect x="1" y="0" width="40" height="38" rx="9" fill="${bg}"/>${pips[n].map(p => `<circle cx="${11 + p % 3 * 10}" cy="${9 + Math.floor(p / 3) * 10}" r="3.7" fill="${fg}"/>`).join('')}</svg>`;
 // A trail is a tower: its first number is at the top and its closing number at the bottom.
 function trail(st, p, k, list) {
@@ -136,40 +138,49 @@ function paintGame() {
   if (key !== draftKey) { draftKey = key; draft = {}; view = null; }
   const who = game.order.includes(view) ? view : actor || my[0] || game.order[0], playing = who === actor && !!roll;
   // Mark 1 is open until it is taken or skipped, then mark 2. With no first mark to take, go straight to the second.
+  // Only the roller gets mark 2, except at older tables, where everyone has their own dice.
+  const both = !st.roller || who === st.roller;
   let p = st.P[who], can = [], second = false;
   if (playing) {
     const first = E.moves(st.trails, st.closed, p, roll, false);
     second = !!draft.c || !first.length;
-    p = E.play(st.trails, st.closed, p, roll, { c: draft.c, e: draft.e });
-    can = !second ? first : draft.e ? [] : E.moves(st.trails, st.closed, p, roll, true);
+    p = E.play(st.trails, st.closed, p, roll, { c: draft.c, e: draft.e }, both);
+    can = !second ? first : draft.e || !both ? [] : E.moves(st.trails, st.closed, p, roll, true);
   }
-  $('who').innerHTML = game.order.map(id => `<button data-do="view" data-id="${esc(id)}" aria-pressed="${id === who}" class="${st.waiting.includes(id) ? 'busy' : ''}">${esc(nameOf(id))} ${E.score(st.trails, id === who ? p : st.P[id])}</button>`).join('');
+  $('who').innerHTML = game.order.map(id => `<button data-do="view" data-id="${esc(id)}" aria-pressed="${id === who}" class="${st.waiting.includes(id) ? 'busy' : ''}">${id === st.roller && !st.over ? ROLLER : ''}${esc(nameOf(id))} ${E.score(st.trails, id === who ? p : st.P[id], st.missed[id])}</button>`).join('');
   $('say').textContent = st.over ? '' : who !== actor && view ? `${nameOf(who)}’s sheet` : my.length > 1 && actor ? `${nameOf(actor)}’s turn` : '';
   $('sheet').className = playing ? 'choosing' : '';
   $('sheet').innerHTML = st.trails.map((_, k) => trail(st, p, k, can)).join('');
 
-  const rk = playing && `${gid}:${st.t}:${actor}`, fresh = rk && rk !== rolled; if (fresh) rolled = rk;
-  const dice = playing ? `<div id="dice" class="${fresh ? 'roll' : ''}">${roll.map((n, i) => i < 2 ? die(n, '#fff5e8', '#10272f', 'White die') : die(n, `var(--t${i - 2})`, '#fff5e8', E.COLORS[i - 2] + ' die', !second)).join('')}</div>` : '';
+  const seen = playing ? roll : st.roller && !st.over && st.rolls[st.roller]; // shared dice stay in view while others choose
+  const rk = seen && `${gid}:${st.t}:${st.roller || actor}`, fresh = rk && rk !== rolled; if (fresh) rolled = rk;
+  const dice = seen ? `<div id="dice" class="${fresh ? 'roll' : ''}">${seen.map((n, i) => i < 2 ? die(n, '#fff5e8', '#10272f', 'White die') : die(n, `var(--t${i - 2})`, '#fff5e8', E.COLORS[i - 2] + ' die', !(playing && second && both))).join('')}</div>` : '';
+  const news = st.news.map(x => `${list(x.by.map(nameOf))} closed ${E.COLORS[x.k]}`).join('. ');
   let text = '', btn = '';
   if (st.over) btn = `${game.next ? '<button class="go" data-do="next">Go to the rematch</button>' : my.length ? '<button class="go" data-do="again">Play again</button>' : ''}<button data-do="leave">Back to tables</button>`;
   else if (who !== actor && actor) btn = '<button class="go" data-do="view" data-id="">Back to my sheet</button>';
   else if (actor && !roll) {
-    text = st.news.map(x => `${list(x.by.map(nameOf))} closed ${E.COLORS[x.k]}`).join('. ');
+    text = news;
     btn = '<button class="go" data-do="roll">Roll</button>';
   }
   else if (playing) {
     const sum = roll[0] + roll[1], undo = draft.c ? '<button data-do="undo">Undo</button>' : '';
-    text = !second ? `Tap ${/^(8|11)$/.test(sum) ? 'an' : 'a'} ${sum}` : can.length ? 'White + color: tap one' : draft.c?.length || draft.e ? '' : 'No match';
-    btn = undo + (second ? `<button class="${can.length ? '' : 'go'}" data-do="done">${can.length ? 'Skip' : 'Done'}</button>` : '<button data-do="skip">Skip</button>');
-  } else text = `Waiting for ${st.waiting.length > 3 ? st.waiting.length + ' players' : list(st.waiting.map(nameOf))}`;
+    const got = draft.c?.length || draft.e, cost = st.roller && both && !got ? ` −${E.PENALTY}` : ''; // what a roller pays for marking nothing
+    text = !second ? `Tap ${/^(8|11)$/.test(sum) ? 'an' : 'a'} ${sum}` : can.length ? 'White + color: tap one' : got ? '' : draft.c ? 'Skipped' : 'No match';
+    btn = undo + (second ? `<button class="${can.length ? '' : 'go'}" data-do="done">${can.length ? 'Skip' : 'Done'}${cost}</button>` : '<button data-do="skip">Skip</button>');
+  } else text = `Waiting for ${st.waiting.length > 3 ? st.waiting.length + ' players' : list(st.waiting.map(nameOf))}${st.roller && !seen ? ' to roll' : ''}`;
+  if (!seen && news && !actor && !st.over) text = `${news}. ${text}`;
   $('tray').innerHTML = `${dice}<div class="row">${text ? `<p>${esc(text)}</p>` : ''}${btn}</div>`
     // Someone back on a new phone, or in a different browser, picks their own name to get their seat.
     + (!st.over && !my.length ? `<p>Were you playing? Tap your name.</p><div class="row">${game.order.filter(id => seats[id]).map(id => `<button data-do="claim" data-id="${esc(id)}">I’m ${esc(nameOf(id))}</button>`).join('')}</div>` : '');
 
   $('end').hidden = !st.over;
   if (st.over) {
-    const rows = game.order.map(id => ({ id, p: st.P[id], rank: E.rank(st.trails, st.P[id]) })).sort((a, b) => b.rank - a.rank), top = rows.filter(x => x.rank === rows[0].rank);
-    $('end').innerHTML = `<h2>${top.length === 1 && my.length === 1 && top[0].id === my[0] ? 'You win!' : `${esc(list(top.map(x => nameOf(x.id))))} ${top.length > 1 ? 'tie!' : 'wins!'}`}</h2><div class="list">${rows.map(({ id, p }) => `<div class="item"><span>${esc(nameOf(id))}${E.closes(st.trails, p) ? `<small>Closed ${list(E.COLORS.filter((_, k) => p[k].includes(st.trails[k].length - 1)))}</small>` : ''}</span><b class="slab">${E.score(st.trails, p)}</b></div>`).join('')}</div>`;
+    const rows = game.order.map(id => ({ id, p: st.P[id], missed: st.missed[id], rank: E.rank(st.trails, st.P[id], st.missed[id]) })).sort((a, b) => b.rank - a.rank), top = rows.filter(x => x.rank === rows[0].rank);
+    $('end').innerHTML = `<h2>${top.length === 1 && my.length === 1 && top[0].id === my[0] ? 'You win!' : `${esc(list(top.map(x => nameOf(x.id))))} ${top.length > 1 ? 'tie!' : 'wins!'}`}</h2><div class="list">${rows.map(({ id, p, missed }) => {
+      const more = [E.closes(st.trails, p) && `Closed ${list(E.COLORS.filter((_, k) => p[k].includes(st.trails[k].length - 1)))}`, missed && `Penalties −${missed * E.PENALTY}`].filter(Boolean).join('. ');
+      return `<div class="item"><span>${esc(nameOf(id))}${more ? `<small>${more}</small>` : ''}</span><b class="slab">${E.score(st.trails, p, missed)}</b></div>`;
+    }).join('')}</div>`;
   }
   return { st, actor, second };
 }
@@ -185,14 +196,13 @@ function paint() {
   }
 }
 
-const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const doing = {
   bot: act(async () => { const b = game.bots || [], name = BOTS.find(n => !b.some(x => x.name === n)) || 'Bot'; await store.game(gid, { bots: [...b, { id: 'bot-' + rid(), name }] }); }),
   unbot: act(async d => store.game(gid, { bots: game.bots.filter(b => b.id !== d.id) })),
   extra: act(async () => store.seat(gid, me + '-' + rid(), seatDoc(`Player ${Object.keys(seats).length + 1}`))),
   unseat: act(async d => store.unseat(gid, d.id)),
   join: act(async () => { $('name').value = $('joinName').value; mem.set('name', $('name').value); await store.seat(gid, me, seatDoc(myName())); }),
-  start: act(async () => store.game(gid, { open: false, order: shuffle([...Object.keys(seats), ...(game.bots || []).map(b => b.id)]).slice(0, MAX) })),
+  start: act(async () => store.game(gid, { open: false, order: [...seated(), ...(game.bots || []).map(b => b.id)].slice(0, MAX) })), // the roll goes around in lobby order
   view: d => { view = d.id || null; paint(); },
   roll: act(async () => { const { st, actor } = now; if (actor && !st.rolls[actor]) await store.patch(gid, actor, { rolls: { [st.t]: E.rollDice() } }); }),
   stone: (d, el) => {

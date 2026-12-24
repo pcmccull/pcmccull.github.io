@@ -78,7 +78,7 @@ function open(id, st) {
   stop = st.watch(id, (g, s) => {
     clearTimeout(t); if ($('note').textContent.startsWith('Still')) note('');
     if (!g) { leave(); note('No table with that code right now. Check the code and try again.'); return; }
-    if (/^(hills|slopes)-/.test(g.seed)) { stop?.(); location.replace('../?new' + (st === web ? '#' + id : '')); return; } // a newer table
+    if (/^[a-z]+-/.test(g.seed)) { stop?.(); location.replace('../?new' + (st === web ? '#' + id : '')); return; } // a newer table
     game = g; seats = s; paint();
   }, e => { clearTimeout(t); fail(e); });
 }

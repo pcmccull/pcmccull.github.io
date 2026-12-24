@@ -27,18 +27,29 @@ a(!E.moves(long, [true, false, false, false], none, [3, 3, 1, 1, 1, 1], false).s
 a.equal(E.score(long, [[0, 1], [2], [], []]), 3); a.equal(E.score(long, [[0, 10], [10], [8], []]), 8); a.equal(E.closes(long, [[10], [10], [8], []]), 2);
 a(E.rank(long, [[0, 1, 2], [], [], []]) > E.rank(long, [[0, 2, 4], [], [], []])); // same marks, longer run
 
-// people: a round waits for every roll and entry, bad data counts as missing
-const g = { order: ['h', 'b0'], bots: bots(1), seed: E.SEED + 'x' }, s = { h: { rolls: {}, log: {} } };
-a.deepEqual(E.replay(g, s).waiting, ['h']); s.h.log[0] = { c: [], e: [] }; a.equal(E.replay(g, s).t, 0);
-s.h.rolls[0] = [1, 2, 3, 4, 5, 6]; a.equal(E.replay(g, s).t, 1); s.h.rolls[1] = 'x'; a.equal(E.replay(g, s).rolls.h, null);
-a.deepEqual(E.replay(g, s), E.replay(g, s));
+// shared dice: the first in order rolls, then everyone marks
+const bare = () => ({ rolls: {}, log: {} }), g = { order: ['x', 'y'], bots: [], seed: E.SEED + 'x' }, s = { x: bare(), y: bare() };
+s.y.rolls[0] = [1, 1, 1, 1, 1, 1]; let r = E.replay(g, s); // not y's turn to roll
+a.equal(r.roller, 'x'); a.deepEqual(r.waiting, ['x']); a.equal(r.rolls.y, null);
+s.x.rolls[0] = 'junk'; a.deepEqual(E.replay(g, s).waiting, ['x']);
+s.x.rolls[0] = [3, 3, 1, 1, 1, 1]; r = E.replay(g, s); a.deepEqual(r.waiting, ['x', 'y']); a.deepEqual(r.rolls.y, [3, 3, 1, 1, 1, 1]);
+s.x.log[0] = { c: [0, 4], e: [2, 8] }; s.y.log[0] = { c: [0, 4], e: [2, 8] }; r = E.replay(g, s); // both ask for a colored mark
+a.deepEqual(r.P.x, [[4], [], [8], []]); a.deepEqual(r.P.y, [[4], [], [], []]); a.equal(r.roller, 'y'); a.deepEqual(r.missed, { x: 0, y: 0 });
+s.y.rolls[1] = [1, 1, 1, 1, 1, 1]; s.x.log[1] = s.y.log[1] = { c: [], e: [] }; r = E.replay(g, s);
+a.deepEqual(r.missed, { x: 0, y: 1 }); a.equal(E.score(r.trails, r.P.y, r.missed.y), -1); a.equal(r.roller, 'x'); // only the roller pays
 
-for (const n of [2, 5, 6, 8, 10]) {
-  let turns = 0, most = 0, ties = 0; const N = 300;
+// older tables: own dice, two marks each, no penalty
+const og = { ...g, seed: E.SLOPES + 'x' }, os = { x: bare(), y: bare() };
+os.x.rolls[0] = os.y.rolls[0] = [3, 3, 1, 1, 1, 1]; os.x.log[0] = { c: [0, 4], e: [2, 8] }; a.deepEqual(E.replay(og, os).waiting, ['y']);
+os.y.log[0] = { c: [], e: [] }; r = E.replay(og, os); a.equal(r.t, 1); a.equal(r.roller, null); a.deepEqual(r.missed, { x: 0, y: 0 }); a.deepEqual(r.P.x, [[4], [], [8], []]);
+
+const ranksOf = r => Object.entries(r.P).map(([id, p]) => E.rank(r.trails, p, r.missed[id]));
+for (const n of [2, 3, 5, 6, 8, 10]) {
+  let turns = 0, short = 0, fines = 0, most = 0, ties = 0; const N = 300;
   for (let i = 0; i < N; i++) {
-    const r = E.replay(table(n, E.SEED + i), {}), ranks = Object.values(r.P).map(p => E.rank(r.trails, p)), top = Math.max(...ranks);
-    a(r.over); a(r.closed.filter(Boolean).length >= 2); turns += r.t; most = Math.max(most, r.t); ties += ranks.filter(x => x === top).length > 1;
+    const r = E.replay(table(n, E.SEED + i), {}), ranks = ranksOf(r), top = Math.max(...ranks);
+    a(r.over);  turns += r.t; short += r.closed.filter(Boolean).length < 2; fines += Object.values(r.missed).reduce((x, y) => x + y) / n; most = Math.max(most, r.t); ties += ranks.filter(x => x === top).length > 1;
   }
-  console.log(n, 'players: rounds', (turns / N).toFixed(1), 'most', most, 'shared wins', ties / N);
+  console.log(n, 'players: rounds', (turns / N).toFixed(1), 'most', most, 'shared wins', (ties / N).toFixed(2), 'ended with nothing left to close', (short / N).toFixed(2), 'penalties each', (fines / N).toFixed(1));
 }
 console.log('ok');
