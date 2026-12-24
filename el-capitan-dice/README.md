@@ -6,7 +6,7 @@ It is a plain web page with no server of its own, so any static host works, incl
 
 - `engine.js` holds the rules, `app.js` the screens, `net.js` the connection between phones.
 - Moves travel through three free public message relays (EMQX, HiveMQ and Mosquitto), encrypted with a key made from the room code. One relay is enough to play. They come with no uptime promise.
-- Every phone at the table holds the whole game, so it carries on if someone drops out, including the person who started it.
+- Every phone at the table holds the whole game, so a table survives any phone dropping out, including the one that started it. It waits for a missing player, who can come back on the same phone or a new one.
 - `lib/` holds MQTT.js and qrcode-generator, both MIT licensed.
 
 `node test/engine.test.js` checks the rules.

@@ -43,7 +43,7 @@ const shared = db => {
 };
 
 // ---- state ----
-let net = null, store = null, gid = null, stop = null, game = null, seats = {}, view = null, draft = {}, draftKey = '', rolled = '', busy = false, since = 0, sinceKey = '', noteT = 0;
+let net = null, store = null, gid = null, stop = null, game = null, seats = {}, view = null, draft = {}, draftKey = '', rolled = '', busy = false, noteT = 0;
 const note = (t, keep) => { clearTimeout(noteT); $('note').textContent = t; $('note').hidden = !t; if (t && !keep) noteT = setTimeout(() => note(''), 6000); };
 const fail = e => { console.warn(e); note(WHY[e?.code] || (e?.code === 'invalid_argument' ? 'You can watch but not play yet. Ask the owner to invite you as an Editor.' : 'That didn’t save. Check your connection and try again.')); };
 const web = window.WebNet || null; // set only on the stand-alone site, where friends join by link
@@ -120,7 +120,6 @@ function paintGame() {
   const st = E.replay(game, seats), actor = current(st), my = mine().filter(id => game.order.includes(id)), over = st.phase === 'over';
   const key = `${st.t}:${st.phase}:${actor}`;
   if (key !== draftKey) { draftKey = key; draft = {}; view = null; }
-  if (`${st.t}${st.phase}` !== sinceKey) { sinceKey = `${st.t}${st.phase}`; since = Date.now(); }
   const who = game.order.includes(view) ? view : actor || my[0] || game.order[0];
   const leads = who === st.leader, playing = who === actor && st.phase === 'move';
   let p = st.P[who], list = [], stage = 'call';
@@ -170,9 +169,9 @@ function paintGame() {
   } else {
     const names = st.waiting.map(nameOf);
     text = `Waiting for ${names.length > 3 ? names.length + ' hikers' : names.join(', ')}${st.phase === 'roll' ? ' to roll' : ''}.`;
-    if (my.length && Date.now() - since > 45000) btn = `<div class="row">${st.waiting.map(id => `<button data-do="sub" data-id="${esc(id)}">Let a bot play for ${esc(nameOf(id))}</button>`).join('')}</div>`;
-    else if (!my.length) btn = `<div class="row">${st.waiting.map(id => `<button data-do="claim" data-id="${esc(id)}">I’m ${esc(nameOf(id))}</button>`).join('')}</div>`;
+    if (!my.length) btn = `<div class="row">${st.waiting.map(id => `<button data-do="claim" data-id="${esc(id)}">I’m ${esc(nameOf(id))}</button>`).join('')}</div>`;
   }
+  // Only tables from before this option was removed can have a bot in someone's seat.
   const away = !over && my.find(id => E.isBot(game, id, st.t + 1));
   if (away) btn += `<button class="go" data-do="back" data-id="${esc(away)}">Take my seat back from the bot</button>`;
   $('tray').innerHTML = dice + (text ? `<p>${esc(text)}</p>` : '') + btn;
@@ -217,7 +216,6 @@ const doing = {
   skip: () => { draft.c = []; paint(); },
   undo: () => { if (draft.e) draft.e = undefined; else draft = {}; paint(); },
   done: act(async () => { const { st, actor } = now; if (actor && st.phase === 'move') await store.patch(gid, actor, { log: { [st.t]: { c: draft.c || [], e: draft.e || [] } } }); }),
-  sub: act(async d => { const { st } = now; if (st.waiting.includes(d.id)) await store.game(gid, { sub: { [d.id]: { [st.t]: 1 } } }); }),
   back: act(async d => store.game(gid, { sub: { [d.id]: { [now.st.t + 1]: 0 } } })),
   claim: act(async d => store.patch(gid, d.id, { o: me })),
   again: act(async () => {
@@ -245,7 +243,6 @@ $('name').value = mem.get('name') || '';
 $('name').oninput = () => mem.set('name', $('name').value);
 $('soloBtn').onclick = act(async () => open(await create(local, [{ id: 'bot-1', name: 'Marmot' }], [myName()]), local));
 $('newBtn').onclick = act(async () => open(await create(net, [], [myName()]), net));
-setInterval(() => { if (now && !now.actor && now.st.phase !== 'over' && Date.now() - since > 45000) paint(); }, 5000);
 
 $('soundBtn').onclick = () => { sound = !sound; mem.set('sound', sound ? 'on' : 'off'); if (!sound) hush(); soundBtn(); };
 soundBtn();
