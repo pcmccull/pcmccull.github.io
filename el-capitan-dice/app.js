@@ -127,7 +127,7 @@ function trail(st, p, k, list) {
   return `<section class="trail ${shut ? 'shut' : ''}" style="--c:var(--t${k})" aria-label="${E.COLORS[k]} trail">${l.map((n, i) => {
     const on = marks.includes(i), end = i === l.length - 1, can = list.some(m => m.k === k && m.i === i), open = E.open(l, marks);
     const cls = [end && 'end', on ? 'on' : i < E.last(marks) && 'gone', can && 'can'].filter(Boolean).join(' ');
-    const note = end && !shut ? `<small>Close${open ? '' : `<br>${marks.length}/${E.need(l)}`}</small>` : '';
+    const note = end && !shut ? `<small>Close${open ? st.stack ? `<br>+${E.CLOSING}` : '' : `<br>${marks.length}/${E.need(l)}`}</small>` : '';
     return `<button class="stone ${cls}" ${can ? '' : 'disabled'} data-do="stone" data-k="${k}" data-i="${i}" aria-label="${E.COLORS[k]} ${n}${end ? `, closes the trail${open ? '' : ` after ${E.need(l)} marks`}` : ''}${on ? ', marked' : can ? ', available' : ''}">${n}${note}</button>`;
   }).join('')}${shut ? '<b>Closed</b>' : ''}</section>`;
 }
@@ -149,7 +149,7 @@ function paintGame() {
     p = E.play(st.trails, st.closed, p, roll, { c: draft.c, e: draft.e }, both);
     can = !second ? first : draft.e || !both ? [] : E.moves(st.trails, st.closed, p, roll, true);
   }
-  $('who').innerHTML = game.order.map(id => `<button data-do="view" data-id="${esc(id)}" aria-pressed="${id === who}" class="${st.waiting.includes(id) ? 'busy' : ''}">${id === st.roller && !st.over ? ROLLER : ''}${esc(nameOf(id))} ${E.score(st.trails, id === who ? p : st.P[id], st.missed[id])}${penalties(st, id)}</button>`).join('');
+  $('who').innerHTML = game.order.map(id => `<button data-do="view" data-id="${esc(id)}" aria-pressed="${id === who}" class="${st.waiting.includes(id) ? 'busy' : ''}">${id === st.roller && !st.over ? ROLLER : ''}${esc(nameOf(id))} ${E.score(st, id === who ? p : st.P[id], st.missed[id])}${penalties(st, id)}</button>`).join('');
   const out = st.over && st.limit ? game.order.filter(id => st.missed[id] >= st.limit) : [];
   $('say').textContent = out.length ? `${list(out.map(nameOf))} took ${st.limit} penalties` : st.over ? '' : who !== actor && view ? `${nameOf(who)}’s sheet` : my.length > 1 && actor ? `${nameOf(actor)}’s turn` : '';
   $('sheet').className = playing ? 'choosing' : '';
@@ -179,10 +179,10 @@ function paintGame() {
 
   $('end').hidden = !st.over;
   if (st.over) {
-    const rows = game.order.map(id => ({ id, p: st.P[id], missed: st.missed[id], rank: E.rank(st.trails, st.P[id], st.missed[id]) })).sort((a, b) => b.rank - a.rank), top = rows.filter(x => x.rank === rows[0].rank);
+    const rows = game.order.map(id => ({ id, p: st.P[id], missed: st.missed[id], rank: E.rank(st, st.P[id], st.missed[id]) })).sort((a, b) => b.rank - a.rank), top = rows.filter(x => x.rank === rows[0].rank);
     $('end').innerHTML = `<h2>${top.length === 1 && my.length === 1 && top[0].id === my[0] ? 'You win!' : `${esc(list(top.map(x => nameOf(x.id))))} ${top.length > 1 ? 'tie!' : 'wins!'}`}</h2><div class="list">${rows.map(({ id, p, missed }) => {
       const more = [E.closes(st.trails, p) && `Closed ${list(E.COLORS.filter((_, k) => p[k].includes(st.trails[k].length - 1)))}`, missed && `Penalties −${missed * E.PENALTY}`].filter(Boolean).join('. ');
-      return `<div class="item"><span>${esc(nameOf(id))}${more ? `<small>${more}</small>` : ''}</span><b class="slab">${E.score(st.trails, p, missed)}</b></div>`;
+      return `<div class="item"><span>${esc(nameOf(id))}${more ? `<small>${more}</small>` : ''}</span><b class="slab">${E.score(st, p, missed)}</b></div>`;
     }).join('')}</div>`;
   }
   return { st, actor, second };

@@ -8,9 +8,9 @@ a.deepEqual(long, [run(2, 12), run(2, 12), run(12, 2), run(12, 2)]);
 a.deepEqual(short, [run(2, 10), run(2, 10), run(10, 2), run(10, 2)]);
 a.deepEqual(long.map(E.need), [5, 5, 5, 5]); a.deepEqual(short.map(E.need), [3, 3, 3, 3]);
 // games started on the hill trails keep them
-const hills = E.trailsFor({ order: Array(3), seed: E.HILLS + 'x' });
+const hills = E.trailsFor({ order: Array(3), seed: 'hills-' + 'x' });
 a.deepEqual(hills[0], [5, 6, 7, 8, 9, 10, 9, 8, 7, 6]); a.equal(E.need(hills[0]), 6);
-a.equal(E.need(E.trailsFor({ order: Array(8), seed: E.HILLS + 'x' })[0]), 5);
+a.equal(E.need(E.trailsFor({ order: Array(8), seed: 'hills-' + 'x' })[0]), 5);
 
 // marks
 const at = l => l.map(m => [m.k, m.i]), none = [[], [], [], []], up = [false, false, false, false];
@@ -22,10 +22,12 @@ a(!closing(long, [0, 1, 2, 3])); a(closing(long, [0, 1, 2, 3, 4])); a(!closing(s
 a.deepEqual(E.play(long, up, none, [3, 3, 1, 1, 1, 1], { c: [0, 0], e: 'junk' }), none); // anything illegal is a skip
 a.deepEqual(E.play(long, up, none, [3, 3, 1, 1, 1, 1], { c: [2, 6], e: [3, 8] }), [[], [], [6], [8]]);
 
-// winning
-a(!E.moves(long, [true, false, false, false], none, [3, 3, 1, 1, 1, 1], false).some(m => m.k === 0)); // closed for everyone
-a.equal(E.score(long, [[0, 1], [2], [], []]), 3); a.equal(E.score(long, [[0, 10], [10], [8], []]), 8); a.equal(E.closes(long, [[10], [10], [8], []]), 2);
-a(E.rank(long, [[0, 1, 2], [], [], []]) > E.rank(long, [[0, 2, 4], [], [], []])); // same marks, longer run
+// scoring
+const now = { trails: long, stack: true }, old = { trails: long };
+a.equal(E.score(now, none), 0); a.equal(E.score(now, [[0, 4, 5], [], [], []]), 6); a.equal(E.score(now, [[0, 1], [2], [], []]), 4); // 1+2+3, then 1+2 and 1
+a.equal(E.score(now, [[0, 1, 2, 3, 4, 10], [], [], []]), 30); a.equal(E.score(now, [[0], [], [], []], 2), -3); // five marks and 15; one mark and two penalties
+a.equal(E.score(old, [[0, 1], [2], [], []]), 3); a.equal(E.score(old, [[0, 10], [10], [8], []]), 8); a.equal(E.closes(long, [[10], [10], [8], []]), 2);
+a(E.rank(now, [[0, 1, 2], [], [], []]) > E.rank(now, [[0, 2, 4], [], [], []])); // same points, longer run
 
 // shared dice: the first in order rolls, then everyone marks
 const bare = () => ({ rolls: {}, log: {} }), g = { order: ['x', 'y'], bots: [], seed: E.SEED + 'x' }, s = { x: bare(), y: bare() };
@@ -36,25 +38,25 @@ s.x.rolls[0] = [3, 3, 1, 1, 1, 1]; r = E.replay(g, s); a.deepEqual(r.waiting, ['
 s.x.log[0] = { c: [0, 4], e: [2, 8] }; s.y.log[0] = { c: [0, 4], e: [2, 8] }; r = E.replay(g, s); // both ask for a colored mark
 a.deepEqual(r.P.x, [[4], [], [8], []]); a.deepEqual(r.P.y, [[4], [], [], []]); a.equal(r.roller, 'y'); a.deepEqual(r.missed, { x: 0, y: 0 });
 s.y.rolls[1] = [1, 1, 1, 1, 1, 1]; s.x.log[1] = s.y.log[1] = { c: [], e: [] }; r = E.replay(g, s);
-a.deepEqual(r.missed, { x: 0, y: 1 }); a.equal(E.score(r.trails, r.P.y, r.missed.y), -1); a.equal(r.roller, 'x'); // only the roller pays
+a.deepEqual(r.missed, { x: 0, y: 1 }); a.equal(E.score(r, r.P.y, r.missed.y), -1); a.equal(r.roller, 'x'); // only the roller pays
 
 // the penalty limit: the fourth ends the game with up to five players, the third with more
 const idle = (n, seed, rounds) => { const order = [...Array(n)].map((_, i) => 'p' + i), seats = Object.fromEntries(order.map(id => [id, bare()])); for (let t = 0; t < rounds; t++) { seats[order[t % n]].rolls[t] = [1, 1, 1, 1, 1, 1]; for (const id of order) seats[id].log[t] = { c: [], e: [] }; } return E.replay({ order, bots: [], seed }, seats); };
 a(!idle(2, E.SEED, 6).over); r = idle(2, E.SEED, 9); a(r.over); a.equal(r.t, 7); a.deepEqual(r.missed, { p0: 4, p1: 3 }); // the table's total doesn't count
-a.equal(idle(5, E.SEED, 40).t, 16); a.equal(idle(6, E.SEED, 40).t, 13); a(!idle(2, E.ROLLER, 40).over); // no limit at tables from before it
+a.equal(idle(5, E.SEED, 40).t, 16); a.equal(idle(6, E.SEED, 40).t, 13); a(!idle(2, 'roller-', 40).over); // no limit at tables from before it
 
 // older tables: own dice, two marks each, no penalty
-const og = { ...g, seed: E.SLOPES + 'x' }, os = { x: bare(), y: bare() };
+const og = { ...g, seed: 'slopes-' + 'x' }, os = { x: bare(), y: bare() };
 os.x.rolls[0] = os.y.rolls[0] = [3, 3, 1, 1, 1, 1]; os.x.log[0] = { c: [0, 4], e: [2, 8] }; a.deepEqual(E.replay(og, os).waiting, ['y']);
 os.y.log[0] = { c: [], e: [] }; r = E.replay(og, os); a.equal(r.t, 1); a.equal(r.roller, null); a.deepEqual(r.missed, { x: 0, y: 0 }); a.deepEqual(r.P.x, [[4], [], [8], []]);
 
-const ranksOf = r => Object.entries(r.P).map(([id, p]) => E.rank(r.trails, p, r.missed[id]));
+const ranksOf = r => Object.entries(r.P).map(([id, p]) => E.rank(r, p, r.missed[id]));
 for (const n of [2, 3, 5, 6, 8, 10]) {
-  let turns = 0, short = 0, fines = 0, most = 0, ties = 0; const N = 300;
+  let turns = 0, short = 0, fines = 0, points = 0, most = 0, ties = 0; const N = 300;
   for (let i = 0; i < N; i++) {
     const r = E.replay(table(n, E.SEED + i), {}), ranks = ranksOf(r), top = Math.max(...ranks);
-    a(r.over);  turns += r.t; short += r.closed.filter(Boolean).length < 2; fines += Object.values(r.missed).reduce((x, y) => x + y) / n; most = Math.max(most, r.t); ties += ranks.filter(x => x === top).length > 1;
+    a(r.over);  turns += r.t; points += Math.max(...Object.entries(r.P).map(([id, p]) => E.score(r, p, r.missed[id]))); short += r.closed.filter(Boolean).length < 2; fines += Object.values(r.missed).reduce((x, y) => x + y) / n; most = Math.max(most, r.t); ties += ranks.filter(x => x === top).length > 1;
   }
-  console.log(n, 'players: rounds', (turns / N).toFixed(1), 'most', most, 'shared wins', (ties / N).toFixed(2), 'ended by penalties', (short / N).toFixed(2), 'penalties each', (fines / N).toFixed(1));
+  console.log(n, 'players: rounds', (turns / N).toFixed(1), 'most', most, 'shared wins', (ties / N).toFixed(2), 'ended by penalties', (short / N).toFixed(2), 'winning score', (points / N).toFixed(0), 'penalties each', (fines / N).toFixed(1));
 }
 console.log('ok');

@@ -1,11 +1,19 @@
 // El Capitan Dice rules engine. Pure functions: the whole game is replayed from
 // each player's own record of rolls and marks, so no two devices write the same data.
 (function (root) {
-  // A table's seed says which rules it uses, so a game already under way keeps its own.
-  // ROLLER tables: penalties never end the game. SLOPES tables: everyone rolls their own dice each round. HILLS tables: the same, on older trails.
-  const SEED = 'limit-', ROLLER = 'roller-', SLOPES = 'slopes-', HILLS = 'hills-';
-  const is = (seed, kind) => String(seed).startsWith(kind);
-  const known = seed => [SEED, ROLLER, SLOPES, HILLS].some(kind => is(seed, kind));
+  // A table's seed starts with the name of its rules, so a game already under way keeps its own.
+  // shared: one player rolls for the table. limit: penalties can end the game. stack: each mark in a column is worth more
+  // than the last. hills: the older up-and-back trails.
+  const RULES = {
+    'stack-': { shared: true, limit: true, stack: true },
+    'limit-': { shared: true, limit: true },
+    'roller-': { shared: true },
+    'slopes-': {},
+    'hills-': { hills: true },
+  };
+  const SEED = 'stack-';
+  const rulesFor = seed => RULES[/^[a-z]+-/.exec(seed)?.[0]];
+  const known = seed => !!rulesFor(seed);
   const COLORS = ['Plum', 'Green', 'Clay', 'Blue'];
   // Two trails count up and two count down. Bigger tables get shorter trails.
   const count = (...stops) => { const l = [stops[0]]; for (const to of stops) while (l.at(-1) !== to) l.push(l.at(-1) + Math.sign(to - l.at(-1))); return l; };
@@ -17,10 +25,10 @@
   // Marks needed before a trail's last number opens, by the length of the trail.
   const NEED = { 11: 5, 9: 3, 10: 6, 7: 5 };
   const BIG_TABLE = 6, ENDS = 2; // two closed trails end the game
-  const CLOSING = 3, PENALTY = 2; // a closing number is worth three; a roller who marks nothing loses two
+  const CLOSING = 15, OLD_CLOSING = 3, PENALTY = 2; // points for a closing number, and lost by a roller who marks nothing
   const trailsFor = game => {
     const big = game.order.length >= BIG_TABLE;
-    return is(game.seed, HILLS) ? big ? HILLS_SHORT : HILLS_LONG : big ? SHORT : LONG;
+    return rulesFor(game.seed)?.hills ? big ? HILLS_SHORT : HILLS_LONG : big ? SHORT : LONG;
   };
 
   // Repeatable random numbers for bots, so every device sees the same bot rolls.
@@ -64,28 +72,35 @@
     return p;
   }
   // Bots take the move that skips least, and pass when it skips too much. Facing a penalty, they accept more.
-  function playBot(trails, closed, p, r, random, both = true, risk = 0) {
+  function playBot(trails, closed, p, r, random, { both = true, risk = 0, stack = false } = {}) {
     const before = p;
     for (const second of both ? [false, true] : [false]) {
-      const best = moves(trails, closed, p, r, second).map(m => ({ m, skip: m.i - last(p[m.k]) - 1 + random() * 0.9 - (m.i === trails[m.k].length - 1 ? CLOSING - 1 : 0) })).sort((a, b) => a.skip - b.skip)[0];
+      const worth = m => (m.i === trails[m.k].length - 1 ? stack ? 10 : OLD_CLOSING - 1 : 0) + (stack ? p[m.k].length * 0.25 : 0);
+      const best = moves(trails, closed, p, r, second).map(m => ({ m, skip: m.i - last(p[m.k]) - 1 + random() * 0.9 - worth(m) })).sort((a, b) => a.skip - b.skip)[0];
       if (best && best.skip < (second ? 1.7 + (p === before ? risk : 0) : 2.5)) p = mark(p, best.m);
     }
     return p;
   }
 
   const closes = (trails, p) => p.filter((marks, k) => shut(trails[k], marks)).length;
-  const score = (trails, p, missed = 0) => p.reduce((sum, marks) => sum + marks.length, 0) + closes(trails, p) * (CLOSING - 1) - missed * PENALTY;
+  // Stacked: the first mark in a column is worth 1, the second 2, the third 3, and so on; closing it adds 15.
+  // Before that, every mark was worth 1 and closing was worth 3. `st` is what replay returns.
+  const column = (st, marks, k) => {
+    const done = shut(st.trails[k], marks), n = marks.length - (done ? 1 : 0);
+    return (st.stack ? n * (n + 1) / 2 : n) + (done ? st.stack ? CLOSING : OLD_CLOSING : 0);
+  };
+  const score = (st, p, missed = 0) => p.reduce((sum, marks, k) => sum + column(st, marks, k), 0) - missed * PENALTY;
   // The longest stretch marked without skipping a number.
   const streak = p => Math.max(...p.map(marks => { let best = 0, run = 0; marks.forEach((i, n) => { run = n && marks[n - 1] === i - 1 ? run + 1 : 1; best = Math.max(best, run); }); return best; }));
   // Most points wins. Ties go to more trails closed, then the longest stretch.
-  const rank = (trails, p, missed) => score(trails, p, missed) * 1000 + closes(trails, p) * 100 + streak(p);
+  const rank = (st, p, missed) => score(st, p, missed) * 1000 + closes(st.trails, p) * 100 + streak(p);
 
   const isBot = (game, id) => (game.bots || []).some(b => b.id === id);
   // One player rolls for the table, and the turn passes around in order. Everyone may use the white dice;
   // only the roller may then use a colored one. A round ends when every player's entry is in.
   function replay(game, seats) {
-    const trails = trailsFor(game), order = game.order, shared = is(game.seed, SEED) || is(game.seed, ROLLER);
-    const limit = !is(game.seed, SEED) ? 0 : order.length >= BIG_TABLE ? 3 : 4; // one player with this many penalties ends the game; 0 means no limit
+    const trails = trailsFor(game), order = game.order, { shared = false, stack = false, limit: limited } = rulesFor(game.seed) || {};
+    const limit = !limited ? 0 : order.length >= BIG_TABLE ? 3 : 4; // one player with this many penalties ends the game; 0 means no limit
     let P = Object.fromEntries(order.map(id => [id, newPlayer()])), closed = trails.map(() => false), news = [];
     const missed = Object.fromEntries(order.map(id => [id, 0])); // times each player rolled and marked nothing
     for (let t = 0; ; t++) {
@@ -96,18 +111,18 @@
       const one = shared && !over ? rollOf(roller) : null;
       const rolls = Object.fromEntries(order.map(id => [id, shared ? one : rollOf(id)]));
       const waiting = over ? [] : shared && !one ? [roller] : order.filter(id => !random[id] && !(rolls[id] && seats[id]?.log?.[t]));
-      if (over || waiting.length) return { t, P, trails, closed, rolls, roller, missed, limit, waiting, news, over };
+      if (over || waiting.length) return { t, P, trails, closed, rolls, roller, missed, limit, stack, waiting, news, over };
       const next = Object.fromEntries(order.map(id => {
         const both = !shared || id === roller;
-        return [id, random[id] ? playBot(trails, closed, P[id], rolls[id], random[id], both, shared ? PENALTY : 0) : play(trails, closed, P[id], rolls[id], seats[id].log[t], both)];
+        return [id, random[id] ? playBot(trails, closed, P[id], rolls[id], random[id], { both, risk: shared ? PENALTY : 0, stack }) : play(trails, closed, P[id], rolls[id], seats[id].log[t], both)];
       }));
-      if (shared && score(trails, next[roller]) === score(trails, P[roller])) missed[roller]++;
+      if (shared && next[roller].flat().length === P[roller].flat().length) missed[roller]++;
       P = next;
       // Trails close at the end of the round, so everyone gets the same chance at a closing number.
       news = trails.flatMap((l, k) => { const by = closed[k] ? [] : order.filter(id => shut(l, P[id][k])); return by.length ? [{ k, by }] : []; });
       closed = closed.map((was, k) => was || news.some(x => x.k === k));
     }
   }
-  const api = { SEED, ROLLER, SLOPES, HILLS, PENALTY, known, COLORS, BIG_TABLE, trailsFor, rollDice, last, need, open, moves, mark, play, score, closes, rank, isBot, replay };
+  const api = { SEED, CLOSING, PENALTY, known, COLORS, BIG_TABLE, trailsFor, rollDice, last, need, open, moves, mark, play, score, closes, rank, isBot, replay };
   if (typeof module !== 'undefined') module.exports = api; else root.Engine = api;
 })(globalThis);
