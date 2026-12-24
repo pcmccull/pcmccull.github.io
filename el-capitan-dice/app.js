@@ -71,7 +71,7 @@ const show = id => { for (const x of ['home', 'lobby', 'game']) $(x).hidden = x 
 
 function open(id, st) {
   stop?.(); setMe(st); store = st; gid = id; game = null; seats = {}; view = null; draft = {}; rolled = '';
-  mem.set('at', (st === local ? 'L' : 'S') + id);
+  mem.set('last', null); mem.set('at', (st === local ? 'L' : 'S') + id);
   if (web) history.replaceState(null, '', st === web ? '#' + id : location.pathname);
   const t = setTimeout(() => note('Still trying to reach the table…', true), 10000);
   stop = st.watch(id, (g, s) => {
@@ -80,7 +80,12 @@ function open(id, st) {
     game = g; seats = s; paint();
   }, e => { clearTimeout(t); fail(e); });
 }
-function leave() { stop?.(); stop = null; gid = null; game = null; seats = {}; mem.set('at', null); if (web) history.replaceState(null, '', location.pathname); show('home'); scrollTo(0, 0); }
+function leave() {
+  // Leaving in the middle of a climb keeps the way back on the home screen.
+  mem.set('last', now && now.st.phase !== 'over' && mine().length ? mem.get('at') : null); now = null; paintBack();
+  stop?.(); stop = null; gid = null; game = null; seats = {}; mem.set('at', null); if (web) history.replaceState(null, '', location.pathname); show('home'); scrollTo(0, 0);
+}
+const paintBack = () => { const l = mem.get('last'); $('backBtn').hidden = !l || (l[0] === 'L' ? !local.d.game : !net); };
 
 const seatDoc = (name, at = Date.now()) => ({ o: me, name, at, rolls: {}, log: {} });
 const create = async (st, bots, names, extra = {}) => {
@@ -169,8 +174,9 @@ function paintGame() {
   } else {
     const names = st.waiting.map(nameOf);
     text = `Waiting for ${names.length > 3 ? names.length + ' hikers' : names.join(', ')}${st.phase === 'roll' ? ' to roll' : ''}.`;
-    if (!my.length) btn = `<div class="row">${st.waiting.map(id => `<button data-do="claim" data-id="${esc(id)}">I’m ${esc(nameOf(id))}</button>`).join('')}</div>`;
   }
+  // Someone back on a new phone, or in a different browser, picks their own name to get their seat.
+  if (!over && !my.length) btn += `<p>Were you playing? Tap your name to get your seat back.</p><div class="row">${game.order.filter(id => seats[id]).map(id => `<button data-do="claim" data-id="${esc(id)}">I’m ${esc(nameOf(id))}</button>`).join('')}</div>`;
   // Only tables from before this option was removed can have a bot in someone's seat.
   const away = !over && my.find(id => E.isBot(game, id, st.t + 1));
   if (away) btn += `<button class="go" data-do="back" data-id="${esc(away)}">Take my seat back from the bot</button>`;
@@ -239,6 +245,8 @@ document.addEventListener('change', e => { const id = e.target.dataset?.name; if
 $('rulesBtn').onclick = () => $('rules').showModal();
 $('rulesX').onclick = () => $('rules').close();
 $('leaveBtn').onclick = act(async () => { if (game?.open && store !== local) for (const id of mine()) await store.unseat(gid, id); leave(); });
+$('backBtn').onclick = () => { const l = mem.get('last'); if (l) open(l.slice(1), l[0] === 'L' ? local : net); };
+paintBack();
 $('name').value = mem.get('name') || '';
 $('name').oninput = () => mem.set('name', $('name').value);
 $('soloBtn').onclick = act(async () => open(await create(local, [{ id: 'bot-1', name: 'Marmot' }], [myName()]), local));
@@ -252,7 +260,7 @@ const was = mem.get('at');
 if (was?.[0] === 'L' && local.d.game && !(web && location.hash)) open(was.slice(1), local);
 (async () => {
   if (web) {
-    account = await web.account(); net = web; web.onStatus = up => note(up ? '' : 'Lost the connection. Trying again…', !up); $('newBtn').disabled = false;
+    account = await web.account(); net = web; paintBack(); web.onStatus = up => note(up ? '' : 'Lost the connection. Trying again…', !up); $('newBtn').disabled = false;
     $('tablesT').textContent = 'Join a friend';
     $('tables').innerHTML = '<label for="code">Room code<input id="code" maxlength="7" autocapitalize="characters" autocomplete="off" spellcheck="false"></label><button data-do="code">Join with code</button>';
     $('code').onkeydown = e => { if (e.key === 'Enter') goCode($('code').value); };
@@ -265,7 +273,7 @@ if (was?.[0] === 'L' && local.d.game && !(web && location.hash)) open(was.slice(
   if (!db) { $('tables').innerHTML = '<p>Shared tables need you to be signed in to Claude. You can still play on this phone.</p>'; return; }
   const user = await window.claude.use('user'), id = await user?.id();
   account = id || null;
-  net = shared(db); $('newBtn').disabled = false;
+  net = shared(db); paintBack(); $('newBtn').disabled = false;
   if (was?.[0] === 'S' && !gid) open(was.slice(1), net);
   const late = setTimeout(() => { $('tables').innerHTML = '<p>Can’t reach the tables yet. Still trying.</p>'; }, 10000);
   net.tables((all, cached) => {
