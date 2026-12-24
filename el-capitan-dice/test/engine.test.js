@@ -13,19 +13,22 @@ a.deepEqual(hills[0], [5, 6, 7, 8, 9, 10, 9, 8, 7, 6]); a.equal(E.need(hills[0])
 a.equal(E.need(E.trailsFor({ order: Array(8), seed: 'hills-' + 'x' })[0]), 5);
 
 // marks
-const at = l => l.map(m => [m.k, m.i]), none = [[], [], [], []], up = [false, false, false, false];
-a.deepEqual(at(E.moves(long, up, none, [3, 3, 1, 1, 1, 1], false)), [[0, 4], [1, 4], [2, 6], [3, 6]]);
-a.deepEqual(at(E.moves(long, up, none, [3, 4, 2, 6, 1, 1], true)), [[0, 3], [0, 4], [1, 7], [1, 8], [2, 7], [2, 8], [3, 7], [3, 8]]); // each trail with its own die
-a.deepEqual(at(E.moves(long, up, [[4], [3], [8], []], [3, 3, 1, 1, 1, 1], false)), [[1, 4], [3, 6]]); // never back
-const closing = (trails, marks) => E.moves(trails, up, [marks, [], [], []], trails === long ? [6, 6, 1, 1, 1, 1] : [5, 5, 1, 1, 1, 1], false).some(m => m.k === 0);
+const at = l => l.map(m => [m.k, m.i]), none = [[], [], [], []], on = (trails, more) => ({ trails, closed: [false, false, false, false], ...more });
+a.deepEqual(at(E.moves(on(long), none, [3, 3, 1, 1, 1, 1], false)), [[0, 4], [1, 4], [2, 6], [3, 6]]);
+a.deepEqual(at(E.moves(on(long), none, [3, 4, 2, 6, 1, 1], true)), [[0, 3], [0, 4], [1, 7], [1, 8], [2, 7], [2, 8], [3, 7], [3, 8]]); // each trail with its own die
+a.deepEqual(at(E.moves(on(long), [[4], [3], [8], []], [3, 3, 1, 1, 1, 1], false)), [[1, 4], [3, 6]]); // never back
+const closing = (trails, marks) => E.moves(on(trails), [marks, [], [], []], trails === long ? [6, 6, 1, 1, 1, 1] : [5, 5, 1, 1, 1, 1], false).some(m => m.k === 0);
 a(!closing(long, [0, 1, 2, 3])); a(closing(long, [0, 1, 2, 3, 4])); a(!closing(short, [0, 1])); a(closing(short, [0, 1, 2]));
-a.deepEqual(E.play(long, up, none, [3, 3, 1, 1, 1, 1], { c: [0, 0], e: 'junk' }), none); // anything illegal is a skip
-a.deepEqual(E.play(long, up, none, [3, 3, 1, 1, 1, 1], { c: [2, 6], e: [3, 8] }), [[], [], [6], [8]]);
+a.deepEqual(E.play(on(long), none, [3, 3, 1, 1, 1, 1], { c: [0, 0], e: 'junk' }), none); // anything illegal is a skip
+a.deepEqual(E.play(on(long), none, [3, 3, 1, 1, 1, 1], { c: [2, 6], e: [3, 8] }), [[], [], [6], [8]]);
 
 // scoring
 const now = { trails: long, stack: true }, old = { trails: long };
 a.equal(E.score(now, none), 0); a.equal(E.score(now, [[0, 4, 5], [], [], []]), 6); a.equal(E.score(now, [[0, 1], [2], [], []]), 4); // 1+2+3, then 1+2 and 1
 a.equal(E.score(now, [[0, 1, 2, 3, 4, 10], [], [], []]), 30); a.equal(E.score(now, [[0], [], [], []], 2), -3); // five marks and 15; one mark and two penalties
+const times = { ...now, times: true };
+a.equal(E.score(times, [[0, 4, 5], [], [], []]), 18); a.equal(E.score(times, [[0, 1, 2, 3], [1, 2], [3], []]), 47); // 10x4, 3x2 and 1x1
+a.equal(E.score(times, [[0, 1, 2, 3, 4, 10], [], [], []], 1), 88); // 15x5, 15 for closing, less a penalty
 a.equal(E.score(old, [[0, 1], [2], [], []]), 3); a.equal(E.score(old, [[0, 10], [10], [8], []]), 8); a.equal(E.closes(long, [[10], [10], [8], []]), 2);
 a(E.rank(now, [[0, 1, 2], [], [], []]) > E.rank(now, [[0, 2, 4], [], [], []])); // same points, longer run
 

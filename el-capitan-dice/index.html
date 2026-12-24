@@ -53,6 +53,7 @@ h2{font-size:24px}
 .stone.gone{background:#ffffff10;color:#fff5e8a0}.stone.on{background:var(--snow);color:var(--ink)}
 .choosing .stone:not(.can,.on,.gone){opacity:.55}
 .stone.can{z-index:2;box-shadow:0 0 0 2px var(--ink),0 0 0 5px var(--lamp);animation:pulse .6s ease-in-out infinite alternate}
+.trail p{height:17px;font-size:14px;line-height:17px;text-align:center}
 .trail.shut{filter:saturate(.25) brightness(.7)}.trail>b{position:absolute;left:50%;top:50%;translate:-50% -50%;background:var(--ink);border-radius:14px;padding:4px 10px;font-size:15px}
 @keyframes pulse{to{transform:scale(1.05)}}
 #tray{position:sticky;bottom:0;z-index:3;background:var(--deep);padding:10px 14px max(12px,env(safe-area-inset-bottom));display:grid;gap:9px}
@@ -105,13 +106,13 @@ dialog h3{margin:0 0 6px;font-size:17px}
   <li><b>The roller has to mark something.</b> Marking nothing is a penalty and costs 2 points. The boxes under each name show penalties taken.</li>
   <li><b>Move top to bottom.</b> You can’t go back to a number you skipped.</li></ol>
   <ul><li><b>Closing a trail:</b> the gold number at the bottom of each trail closes it for everyone once the round is over. You need enough marks on that trail first; the count beside it shows how many: 5 with up to five players, 3 with six or more.</li>
-  <li><b>Points:</b> in each column, your first mark is worth 1 point, your second 2, your third 3, and so on, all added up. A closing number is worth 15.</li>
+  <li><b>Points:</b> in each column, your first mark is worth 1, your second 2, your third 3, and so on. Add them up, then multiply by how many marks are in that column: 3 marks make 6 × 3 = 18. Every column counts, and a closing number adds 15.</li>
   <li><b>Winning:</b> the game ends for everyone when two trails are closed, or when one player has 4 penalties (3 with six or more players). The most points wins. Ties go to whoever closed more trails, then to the longest run without a skip.</li>
   <li><b>Bigger tables:</b> with six or more players, the trails run between 2 and 10 instead of 2 and 12.</li></ul>
   <button class="go" id="rulesX">Got it</button></dialog>
-<script src="engine.js?v=1798128389"></script>
+<script src="engine.js?v=1798130521"></script>
 <script src="lib/mqtt.min.js"></script>
 <script src="lib/qrcode.js"></script>
-<script src="net.js?v=1798128389"></script>
-<script src="app.js?v=1798128389"></script>
+<script src="net.js?v=1798130521"></script>
+<script src="app.js?v=1798130521"></script>
 </body></html>

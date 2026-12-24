@@ -123,8 +123,8 @@ const ROLLER = '<svg viewBox="0 0 20 20" role="img" aria-label="Rolling"><rect w
 const die = (n, bg, fg, label, off) => `<svg class="${off ? 'off' : ''}" viewBox="0 0 42 42" role="img" aria-label="${label} ${n}"><rect x="1" y="1" width="40" height="39" rx="9" fill="#0006"/><rect x="1" y="0" width="40" height="38" rx="9" fill="${bg}"/>${pips[n].map(p => `<circle cx="${11 + p % 3 * 10}" cy="${9 + Math.floor(p / 3) * 10}" r="3.7" fill="${fg}"/>`).join('')}</svg>`;
 // A trail is a tower: its first number is at the top and its closing number at the bottom.
 function trail(st, p, k, list) {
-  const l = st.trails[k], marks = p[k], shut = st.closed[k];
-  return `<section class="trail ${shut ? 'shut' : ''}" style="--c:var(--t${k})" aria-label="${E.COLORS[k]} trail">${l.map((n, i) => {
+  const l = st.trails[k], marks = p[k], shut = st.closed[k], n = E.filled(st, marks, k);
+  return `<section class="trail ${shut ? 'shut' : ''}" style="--c:var(--t${k})" aria-label="${E.COLORS[k]} trail">${st.times ? `<p>${n ? `${n * (n + 1) / 2} × ${n} = ${E.column(st, marks, k)}` : ''}</p>` : ''}${l.map((n, i) => {
     const on = marks.includes(i), end = i === l.length - 1, can = list.some(m => m.k === k && m.i === i), open = E.open(l, marks);
     const cls = [end && 'end', on ? 'on' : i < E.last(marks) && 'gone', can && 'can'].filter(Boolean).join(' ');
     const note = end && !shut ? `<small>Close${open ? st.stack ? `<br>+${E.CLOSING}` : '' : `<br>${marks.length}/${E.need(l)}`}</small>` : '';
@@ -144,10 +144,10 @@ function paintGame() {
   const both = !st.roller || who === st.roller;
   let p = st.P[who], can = [], second = false;
   if (playing) {
-    const first = E.moves(st.trails, st.closed, p, roll, false);
+    const first = E.moves(st, p, roll, false);
     second = !!draft.c || !first.length;
-    p = E.play(st.trails, st.closed, p, roll, { c: draft.c, e: draft.e }, both);
-    can = !second ? first : draft.e || !both ? [] : E.moves(st.trails, st.closed, p, roll, true);
+    p = E.play(st, p, roll, { c: draft.c, e: draft.e }, both);
+    can = !second ? first : draft.e || !both ? [] : E.moves(st, p, roll, true);
   }
   $('who').innerHTML = game.order.map(id => `<button data-do="view" data-id="${esc(id)}" aria-pressed="${id === who}" class="${st.waiting.includes(id) ? 'busy' : ''}">${id === st.roller && !st.over ? ROLLER : ''}${esc(nameOf(id))} ${E.score(st, id === who ? p : st.P[id], st.missed[id])}${penalties(st, id)}</button>`).join('');
   const out = st.over && st.limit ? game.order.filter(id => st.missed[id] >= st.limit) : [];
@@ -214,7 +214,7 @@ const doing = {
     paint(); cheer(box.left + box.width / 2, box.top);
   },
   skip: () => { draft = { c: [] }; paint(); },
-  undo: () => { draft = draft.e && E.moves(now.st.trails, now.st.closed, now.st.P[now.actor], now.st.rolls[now.actor], false).length ? { c: draft.c } : {}; paint(); },
+  undo: () => { draft = draft.e && E.moves(now.st, now.st.P[now.actor], now.st.rolls[now.actor], false).length ? { c: draft.c } : {}; paint(); },
   done: act(async () => { const { st, actor } = now; if (actor && st.rolls[actor]) await store.patch(gid, actor, { log: { [st.t]: { c: draft.c || [], e: draft.e || [] } } }); }),
   claim: act(async d => store.patch(gid, d.id, { o: me })),
   again: act(async () => {
