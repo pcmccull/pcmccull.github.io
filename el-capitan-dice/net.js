@@ -56,7 +56,7 @@
     }
     view() {
       const val = k => this.e.get(k)?.[0], g = val('g'); if (!g) return [null, {}];
-      const game = { ...g, bots: val('bots') || [], open: !val('start'), order: val('start'), next: val('next'), sub: {} }, all = {};
+      const game = { ...g, bots: val('bots') || [], open: !val('start'), order: val('start'), next: val('next'), left: !!val(`s/${g.by}/gone`), sub: {} }, all = {};
       for (const [k, [v]] of this.e) {
         const [a, id, f, t] = k.split('/');
         if (a === 'sub') (game.sub[id] ||= {})[f] = v;

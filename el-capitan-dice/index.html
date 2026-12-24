@@ -37,7 +37,7 @@ label{font-weight:700;display:grid;gap:6px}
 h2{font-size:24px}
 .list{display:grid;gap:8px}
 .item{display:flex;align-items:center;gap:12px;background:var(--snow);border-radius:12px;padding:10px 14px;min-height:56px}
-.item>span{flex:1;overflow-wrap:anywhere}.item small{display:block;font-size:14px;opacity:.85}
+.item>span{flex:1;overflow-wrap:anywhere}.item input{background:#fff;font-weight:700}.item input+small{margin:4px 0 0 2px}.wait{flex:1 1 100%;text-align:center;font-weight:700;padding:12px 0}.item small{display:block;font-size:14px;opacity:.85}
 #ask{display:flex;align-items:center;gap:16px;background:#fff;border-radius:14px;padding:10px}#ask div{flex:0 0 46%;max-width:220px}#ask svg{display:block;width:100%;height:auto}#ask p{font-weight:700}#ask b{display:block;font-size:clamp(26px,8vw,42px);letter-spacing:.04em}
 /* game */
 #game{flex:1;display:flex;flex-direction:column;width:100%;max-width:620px;margin:0 auto}
@@ -60,6 +60,7 @@ h2{font-size:24px}
 .stone.gone{background:#d9e3ec66;color:#1d335080}.gone>span{text-decoration:line-through 2px}
 .stone.on{background:var(--c);color:#fff;box-shadow:inset 0 0 0 2px var(--snow)}
 .on:not(.end)>span{margin-right:15px}.on:not(.end)::after{content:"";position:absolute;right:13%;top:50%;translate:0 -65%;width:6px;height:11px;border:solid;border-width:0 3px 3px 0;rotate:42deg}
+.stone.new{box-shadow:inset 0 0 0 2px var(--snow),0 0 0 3px var(--navy);z-index:1}.choosing .stone.new{opacity:1}
 .stone.end{margin:3px 7px 1px;border-radius:15px 15px 0 0;background:var(--navy);color:#f0d3a0}.stone.end.on{background:var(--c);color:#fff}
 .dots{display:flex;gap:2px;justify-content:center;margin-top:3px}.dots i{width:6.5px;height:6.5px;border-radius:50%;box-shadow:inset 0 0 0 1.5px currentColor}.dots .hit{background:currentColor}
 .choosing .stone:not(.can){opacity:.5}.choosing .stone.on{opacity:.8}
@@ -127,9 +128,9 @@ dialog h3{margin:0 0 6px;font-size:17px}
   <li><b>Winning:</b> the game ends for everyone when two trails are closed, or when one player has 4 penalties (3 with six or more players). The most points wins. Ties go to whoever closed more trails, then to the longest run without a skip.</li>
   <li><b>Bigger tables:</b> with six or more players, the trails run between 2 and 10 instead of 2 and 12, and every die is numbered 1 to 5 to match.</li></ul>
   <button class="go" id="rulesX">Got it</button></dialog>
-<script src="engine.js?v=1798139410"></script>
+<script src="engine.js?v=1798139678"></script>
 <script src="lib/mqtt.min.js"></script>
 <script src="lib/qrcode.js"></script>
-<script src="net.js?v=1798139410"></script>
-<script src="app.js?v=1798139410"></script>
+<script src="net.js?v=1798139678"></script>
+<script src="app.js?v=1798139678"></script>
 </body></html>

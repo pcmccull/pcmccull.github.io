@@ -66,6 +66,11 @@ const act = f => async (...a) => { if (busy) return; busy = true; try { await f(
 const seated = () => Object.keys(seats).sort((a, b) => (seats[a].at || 0) - (seats[b].at || 0));
 const mine = () => seated().filter(id => seats[id].o === me);
 const nameOf = id => clean(seats[id]?.name || (game?.bots || []).find(b => b.id === id)?.name) || 'Player';
+// The host is whoever started the table. The job stays with that seat, so it follows the host to a new phone, and
+// passes to the next person in line only if the host leaves before the game starts.
+const hostOwner = () => { const s = seats[game.by]; return s ? s.o : store === web && !game.left ? game.by : seats[seated()[0]]?.o; };
+const isHost = () => store === local || hostOwner() === me;
+const hostName = () => nameOf(seats[game.by] ? game.by : seated().find(id => seats[id].o === hostOwner()));
 const myName = () => clean($('name').value) || 'Player';
 const show = id => { for (const x of ['home', 'lobby', 'game']) $(x).hidden = x !== id; $('leaveBtn').hidden = id === 'home'; };
 
@@ -101,20 +106,29 @@ const create = async (st, bots, names, extra = {}) => {
 };
 
 // ---- lobby ----
+// Rewrites part of the page only when it changed, and keeps whatever is being typed there.
+let painting = false;
+function put(el, html) {
+  if (el.shown === html) return;
+  const a = document.activeElement, typing = el.contains(a) && a.tagName === 'INPUT' && a.id ? { id: a.id, v: a.value, s: a.selectionStart, e: a.selectionEnd } : null;
+  painting = true; el.innerHTML = el.shown = html; painting = false;
+  const i = typing && $(typing.id); if (i) { i.value = typing.v; i.focus(); i.setSelectionRange(typing.s, typing.e); }
+}
 const inviteUrl = () => `${location.origin}${location.pathname}#${gid}`;
 function paintLobby() {
-  const typed = $('joinName'), focus = typed && document.activeElement === typed; if (typed) { $('name').value = typed.value; mem.set('name', typed.value); }
-  const ids = seated(), bots = game.bots || [], n = ids.length + bots.length, my = mine(), onPhone = store === local;
-  $('lobbyT').textContent = onPhone ? 'Who is playing?' : `${clean(game.host) || 'Player'}’s table`;
-  $('lobbyP').textContent = onPhone ? 'Add friends to pass this phone around, or add bots.' : web ? 'Friends scan the square with their phone camera, or open the game and type the room code. Start when everyone is here.' : 'Friends open this same page and tap Join. Start when everyone is here.';
+  const typed = $('joinName'); if (typed) { $('name').value = typed.value; mem.set('name', typed.value); }
+  const ids = seated(), bots = game.bots || [], n = ids.length + bots.length, my = mine(), onPhone = store === local, host = isHost() && my.length > 0;
+  $('lobbyT').textContent = onPhone ? 'Who is playing?' : `${seated().length ? hostName() : clean(game.host) || 'Player'}’s table`;
+  $('lobbyP').textContent = onPhone ? 'Add friends to pass this phone around, or add bots.' : (web ? 'Friends scan the square with their phone camera, or open the game and type the room code.' : 'Friends open this same page and tap Join.') + (host ? ' Tap a name to change it. Start when everyone is here.' : '');
   const ask = web && !onPhone ? gid : '';
   if ($('ask').dataset.code !== ask) { $('ask').dataset.code = ask; $('ask').hidden = !ask; $('ask').innerHTML = ask ? `<div>${web.qr(inviteUrl())}</div><p>Room code<b class="slab">${esc(ask)}</b></p>` : ''; }
-  $('seats').innerHTML = ids.map(id => `<div class="item"><span>${seats[id].o === me && id !== me ? `<input id="n-${esc(id)}" data-name="${esc(id)}" maxlength="14" aria-label="Name of a player on this phone" value="${esc(nameOf(id))}">` : esc(nameOf(id)) + (id === me ? '<small>You</small>' : '')}</span>${seats[id].o === me && id !== me ? `<button data-do="unseat" data-id="${esc(id)}">Remove</button>` : ''}</div>`).join('')
-    + bots.map(b => `<div class="item"><span>${esc(clean(b.name))}<small>Bot</small></span>${my.length ? `<button data-do="unbot" data-id="${esc(b.id)}">Remove</button>` : ''}</div>`).join('');
-  $('lobbyB').innerHTML = (web && !onPhone ? '<button data-do="invite">Send a link</button>' : '') + (my.length
-    ? `<button data-do="bot" ${n >= MAX ? 'disabled' : ''}>Add a bot</button><button data-do="extra" ${n >= MAX ? 'disabled' : ''}>Add someone on this phone</button><button class="go" data-do="start" ${n < 2 ? 'disabled' : ''}>${n < 2 ? 'Needs two players' : 'Start'}</button>`
-    : `<input id="joinName" maxlength="14" aria-label="Your name" placeholder="Your name" value="${esc($('name').value)}"><button class="go" data-do="join" ${n >= MAX ? 'disabled' : ''}>${n >= MAX ? 'Table is full' : 'Join this table'}</button>`);
-  if (focus) { const i = $('joinName'); i?.focus(); i?.setSelectionRange(i.value.length, i.value.length); }
+  // The host can change every name. Others can only name the people sharing their phone.
+  const row = (id, name, small, edit, remove) => `<div class="item"><span>${edit ? `<input id="n-${esc(id)}" data-name="${esc(id)}" maxlength="14" autocomplete="off" aria-label="Name of ${esc(name)}" value="${esc(name)}">` : esc(name)}${small ? `<small>${small}</small>` : ''}</span>${remove ? `<button data-do="${remove}" data-id="${esc(id)}">Remove</button>` : ''}</div>`;
+  put($('seats'), ids.map(id => { const guest = seats[id].o === me && id !== me; return row(id, nameOf(id), [id === me && 'You', !onPhone && id === game.by && 'host'].filter(Boolean).join(', ').replace(/^h/, 'H'), host || guest, guest && 'unseat'); }).join('')
+    + bots.map(b => row(b.id, clean(b.name), 'Bot', host, my.length && 'unbot')).join(''));
+  put($('lobbyB'), (web && !onPhone ? '<button data-do="invite">Send a link</button>' : '') + (my.length
+    ? `<button data-do="bot" ${n >= MAX ? 'disabled' : ''}>Add a bot</button><button data-do="extra" ${n >= MAX ? 'disabled' : ''}>Add someone on this phone</button>${host ? `<button class="go" data-do="start" ${n < 2 ? 'disabled' : ''}>${n < 2 ? 'Needs two players' : 'Start'}</button>` : `<p class="wait">Waiting for ${esc(hostName())} to start</p>`}`
+    : `<input id="joinName" maxlength="14" aria-label="Your name" placeholder="Your name" value="${esc($('name').value)}"><button class="go" data-do="join" ${n >= MAX ? 'disabled' : ''}>${n >= MAX ? 'Table is full' : 'Join this table'}</button>`));
 }
 
 // ---- game ----
@@ -124,11 +138,11 @@ const die = (n, k, cls = '') => { const bg = k < 0 ? '#fff' : `var(--t${k})`, fg
 const DOG = '<svg class="dog" viewBox="0 14.8 290 297.2" aria-hidden="true"><use href="#dogArt"/></svg>';
 // A trail is a house: its first number is under the roof and its closing number is the door. A number that can be
 // marked now says what it adds to the score and how many numbers it skips.
-function trail(st, p, k, list) {
+function trail(st, p, k, list, picks) {
   const l = st.trails[k], marks = p[k], shut = st.closed[k], points = E.score(st, p.map((x, j) => j === k ? x : []));
-  return `<section class="trail ${shut ? 'shut' : ''}" style="--c:var(--t${k})" aria-label="${E.COLORS[k]} trail"><p>${points} <small>points</small></p><div class="house">${l.map((n, i) => {
+  return `<section class="trail ${shut ? 'shut' : ''}" style="--c:var(--t${k})" aria-label="${E.COLORS[k]} trail"><p>${points} <small>${points === 1 ? 'point' : 'points'}</small></p><div class="house">${l.map((n, i) => {
     const on = marks.includes(i), end = i === l.length - 1, m = list.find(m => m.k === k && m.i === i), open = E.open(st, l, marks), need = E.need(st, l);
-    const cls = [end && 'end', on ? 'on' : i < E.last(marks) && 'gone', m && 'can'].filter(Boolean).join(' ');
+    const cls = [end && 'end', on ? 'on' : i < E.last(marks) && 'gone', m && 'can', on && picks.some(x => x?.[0] === k && x[1] === i) && 'new'].filter(Boolean).join(' ');
     const gain = m && E.score(st, E.mark(p, m)) - E.score(st, p), skips = i - E.last(marks) - 1;
     const note = m ? `<small>+${gain}${skips ? `<em>skips ${skips}</em>` : ''}</small>`
       : end && !shut && !on ? `<small>Close${open ? st.stack ? `<br>+${E.CLOSING}` : '' : `<span class="dots">${Array.from({ length: need }, (_, j) => `<i class="${j < marks.length ? 'hit' : ''}"></i>`).join('')}</span>`}</small>` : '';
@@ -153,11 +167,16 @@ function paintGame() {
     p = E.play(st, p, roll, { c: draft.c, e: draft.e }, both);
     can = !second ? first : draft.e || !both ? [] : E.moves(st, p, roll, true);
   }
+  // After Done, your own picks go on your sheet right away, while the others are still choosing. Your latest picks
+  // stay outlined until you pick again.
+  const sent = !st.over && my.includes(who) && st.rolls[who] && seats[who]?.log?.[st.t];
+  if (sent) p = E.play(st, p, st.rolls[who], sent, both);
+  const latest = sent || (draft.c?.length || draft.e ? draft : seats[who]?.log?.[st.t - 1]), picks = latest ? [latest.c, latest.e] : [];
   $('who').innerHTML = game.order.map(id => `<button data-do="view" data-id="${esc(id)}" aria-pressed="${id === who}" class="${st.waiting.includes(id) ? 'busy' : ''} ${id === st.roller && !st.over ? 'rolls' : ''}"><b>${id === st.roller && !st.over ? ROLLER : ''}${esc(nameOf(id))} ${E.score(st, id === who ? p : st.P[id], st.missed[id])}</b>${penalties(st, id)}</button>`).join('');
   const out = st.over && st.limit ? game.order.filter(id => st.missed[id] >= st.limit) : [];
   $('say').textContent = out.length ? `${list(out.map(nameOf))} took ${st.limit} penalties` : st.over ? '' : who !== actor && view ? `${nameOf(who)}’s sheet` : my.length > 1 && actor ? `${nameOf(actor)}’s turn` : '';
   $('sheet').className = can.length ? 'choosing' : '';
-  $('sheet').innerHTML = st.trails.map((_, k) => trail(st, p, k, can)).join('');
+  $('sheet').innerHTML = st.trails.map((_, k) => trail(st, p, k, can, picks)).join('');
 
   const seen = playing ? roll : st.roller && !st.over && st.rolls[st.roller]; // shared dice stay in view while others choose
   const rk = seen && `${gid}:${st.t}:${st.roller || actor}`, fresh = rk && rk !== rolled; if (fresh) rolled = rk;
@@ -168,7 +187,8 @@ function paintGame() {
     : `${die(seen[0], -1)}<b>+</b>${die(seen[1], -1)}<b>=</b><b class="sum">${sum}</b>${playing && both && !second ? four.map(k => die(seen[2 + k], k, 'next')).join('') : ''}`}</div>`;
   const news = st.news.map(x => `${list(x.by.map(nameOf))} closed ${E.COLORS[x.k]}`).join('. ');
   let text = '', from = '', btn = '';
-  if (st.over) btn = `${game.next ? '<button class="go" data-do="next">Go to the rematch</button>' : my.length ? '<button class="go" data-do="again">Play again</button>' : ''}<button data-do="leave">Back to tables</button>`;
+  if (st.over && !game.next && my.length && !isHost()) text = `${hostName()} can start another game`;
+  if (st.over) btn = `${game.next ? '<button class="go" data-do="next">Go to the rematch</button>' : my.length && isHost() ? '<button class="go" data-do="again">Play again</button>' : ''}<button data-do="leave">Back to tables</button>`;
   else if (who !== actor && actor) btn = '<button class="go" data-do="view" data-id="">Back to my sheet</button>';
   else if (actor && !roll) {
     text = news;
@@ -182,7 +202,10 @@ function paintGame() {
       : got ? `+${E.score(st, p) - E.score(st, st.P[who])}` : draft.c ? 'Skipped' : `No ${sum} open`;
     btn = undo + (second ? `<button class="${fine ? 'bad' : can.length ? '' : 'go'}" data-do="done">${can.length ? 'Skip' : 'Done'}${fine || (can.length ? '<small>no cost</small>' : '')}</button>`
       : `<button data-do="skip">Skip<small>${both ? 'to color dice' : 'no cost'}</small></button>`);
-  } else text = `Waiting for ${st.waiting.length > 3 ? st.waiting.length + ' players' : list(st.waiting.map(nameOf))}${st.roller && !seen ? ' to roll' : ''}`;
+  } else {
+    if (sent) { const got = picks.filter(x => x?.length).map(x => st.trails[x[0]][x[1]]); from = got.length ? `You marked ${got.join(' and ')}` : 'You skipped'; }
+    text = `Waiting for ${st.waiting.length > 3 ? st.waiting.length + ' players' : list(st.waiting.map(nameOf))}${st.roller && !seen ? ' to roll' : ''}`;
+  }
   if (!seen && news && !actor && !st.over) text = `${news}. ${text}`;
   const asking = !st.over && !my.length;
   $('tray').className = st.over || asking ? 'plain' : '';
@@ -218,7 +241,7 @@ const doing = {
   extra: act(async () => store.seat(gid, me + '-' + rid(), seatDoc(`Player ${Object.keys(seats).length + 1}`))),
   unseat: act(async d => store.unseat(gid, d.id)),
   join: act(async () => { $('name').value = $('joinName').value; mem.set('name', $('name').value); await store.seat(gid, me, seatDoc(myName())); }),
-  start: act(async () => store.game(gid, { open: false, order: [...seated(), ...(game.bots || []).map(b => b.id)].slice(0, MAX) })), // the roll goes around in lobby order
+  start: act(async () => isHost() && store.game(gid, { open: false, order: [...seated(), ...(game.bots || []).map(b => b.id)].slice(0, MAX) })), // the roll goes around in lobby order
   view: d => { view = d.id || null; paint(); },
   roll: act(async () => { const { st, actor } = now; if (actor && !st.rolls[actor]) await store.patch(gid, actor, { rolls: { [st.t]: E.rollDice(Math.random, st.faces) } }); }),
   stone: (d, el) => {
@@ -231,6 +254,7 @@ const doing = {
   done: act(async () => { const { st, actor } = now; if (actor && st.rolls[actor]) await store.patch(gid, actor, { log: { [st.t]: { c: draft.c || [], e: draft.e || [] } } }); }),
   claim: act(async d => store.patch(gid, d.id, { o: me })),
   again: act(async () => {
+    if (!isHost()) return;
     const names = mine().filter(id => game.order.includes(id)).map(nameOf), old = gid, st = store;
     const id = await create(st, game.bots || [], names);
     if (st !== local) await st.game(old, { next: id });
@@ -247,7 +271,14 @@ const doing = {
   table: d => open(d.id, net),
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b && !b.disabled) doing[b.dataset.do]?.({ ...b.dataset }, b); });
-document.addEventListener('change', e => { const id = e.target.dataset?.name; if (id && seats[id]) store.patch(gid, id, { name: clean(e.target.value) || 'Player' }).catch(fail); });
+// A name is saved when its box is left, or on Enter.
+document.addEventListener('focusout', e => {
+  const id = e.target.dataset?.name, name = clean(e.target.value); if (!id || painting || !game?.open) return;
+  if (!name) { e.target.value = nameOf(id); return; }
+  if (name === nameOf(id)) return;
+  (seats[id] ? store.patch(gid, id, { name }) : store.game(gid, { bots: game.bots.map(b => b.id === id ? { ...b, name } : b) })).catch(fail);
+});
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset?.name) e.target.blur(); });
 $('rulesBtn').onclick = () => $('rules').showModal();
 $('rulesX').onclick = () => $('rules').close();
 $('leaveBtn').onclick = act(async () => { if (game?.open && store !== local) for (const id of mine()) await store.unseat(gid, id); leave(); });
