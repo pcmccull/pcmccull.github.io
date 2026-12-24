@@ -6,19 +6,21 @@ const run = (a, b) => Array.from({ length: Math.abs(a - b) + 1 }, (_, i) => a + 
 // trails: 2 to 12 for up to five players, 2 to 10 for more, the bottom two reversed
 a.deepEqual(long, [run(2, 12), run(2, 12), run(12, 2), run(12, 2)]);
 a.deepEqual(short, [run(2, 10), run(2, 10), run(10, 2), run(10, 2)]);
-a.deepEqual(long.map(E.need), [5, 5, 5, 5]); a.deepEqual(short.map(E.need), [3, 3, 3, 3]);
+const rules = E.replay(table(6, E.SEED), {}), needs = (st, trails) => trails.map(l => E.need(st, l));
+a.deepEqual(needs(rules, long), [5, 5, 5, 5]); a.deepEqual(needs(rules, short), [4, 4, 4, 4]); a.deepEqual(needs({}, short), [3, 3, 3, 3]); // 3 at tables from before
+a.equal(E.penalty(rules), 20); a.equal(E.penalty({}), 2);
 // games started on the hill trails keep them
 const hills = E.trailsFor({ order: Array(3), seed: 'hills-' + 'x' });
-a.deepEqual(hills[0], [5, 6, 7, 8, 9, 10, 9, 8, 7, 6]); a.equal(E.need(hills[0]), 6);
-a.equal(E.need(E.trailsFor({ order: Array(8), seed: 'hills-' + 'x' })[0]), 5);
+a.deepEqual(hills[0], [5, 6, 7, 8, 9, 10, 9, 8, 7, 6]); a.equal(E.need({}, hills[0]), 6);
+a.equal(E.need({}, E.trailsFor({ order: Array(8), seed: 'hills-' + 'x' })[0]), 5);
 
 // marks
 const at = l => l.map(m => [m.k, m.i]), none = [[], [], [], []], on = (trails, more) => ({ trails, closed: [false, false, false, false], ...more });
 a.deepEqual(at(E.moves(on(long), none, [3, 3, 1, 1, 1, 1], false)), [[0, 4], [1, 4], [2, 6], [3, 6]]);
 a.deepEqual(at(E.moves(on(long), none, [3, 4, 2, 6, 1, 1], true)), [[0, 3], [0, 4], [1, 7], [1, 8], [2, 7], [2, 8], [3, 7], [3, 8]]); // each trail with its own die
 a.deepEqual(at(E.moves(on(long), [[4], [3], [8], []], [3, 3, 1, 1, 1, 1], false)), [[1, 4], [3, 6]]); // never back
-const closing = (trails, marks) => E.moves(on(trails), [marks, [], [], []], trails === long ? [6, 6, 1, 1, 1, 1] : [5, 5, 1, 1, 1, 1], false).some(m => m.k === 0);
-a(!closing(long, [0, 1, 2, 3])); a(closing(long, [0, 1, 2, 3, 4])); a(!closing(short, [0, 1])); a(closing(short, [0, 1, 2]));
+const closing = (trails, marks) => E.moves(on(trails, { short: 4 }), [marks, [], [], []], trails === long ? [6, 6, 1, 1, 1, 1] : [5, 5, 1, 1, 1, 1], false).some(m => m.k === 0);
+a(!closing(long, [0, 1, 2, 3])); a(closing(long, [0, 1, 2, 3, 4])); a(!closing(short, [0, 1, 2])); a(closing(short, [0, 1, 2, 3]));
 a.deepEqual(E.play(on(long), none, [3, 3, 1, 1, 1, 1], { c: [0, 0], e: 'junk' }), none); // anything illegal is a skip
 a.deepEqual(E.play(on(long), none, [3, 3, 1, 1, 1, 1], { c: [2, 6], e: [3, 8] }), [[], [], [6], [8]]);
 
@@ -41,7 +43,7 @@ s.x.rolls[0] = [3, 3, 1, 1, 1, 1]; r = E.replay(g, s); a.deepEqual(r.waiting, ['
 s.x.log[0] = { c: [0, 4], e: [2, 8] }; s.y.log[0] = { c: [0, 4], e: [2, 8] }; r = E.replay(g, s); // both ask for a colored mark
 a.deepEqual(r.P.x, [[4], [], [8], []]); a.deepEqual(r.P.y, [[4], [], [], []]); a.equal(r.roller, 'y'); a.deepEqual(r.missed, { x: 0, y: 0 });
 s.y.rolls[1] = [1, 1, 1, 1, 1, 1]; s.x.log[1] = s.y.log[1] = { c: [], e: [] }; r = E.replay(g, s);
-a.deepEqual(r.missed, { x: 0, y: 1 }); a.equal(E.score(r, r.P.y, r.missed.y), -1); a.equal(r.roller, 'x'); // only the roller pays
+a.deepEqual(r.missed, { x: 0, y: 1 }); a.equal(E.score(r, r.P.y, r.missed.y), -19); a.equal(r.roller, 'x'); // only the roller pays
 
 // the penalty limit: the fourth ends the game with up to five players, the third with more
 const idle = (n, seed, rounds) => { const order = [...Array(n)].map((_, i) => 'p' + i), seats = Object.fromEntries(order.map(id => [id, bare()])); for (let t = 0; t < rounds; t++) { seats[order[t % n]].rolls[t] = [1, 1, 1, 1, 1, 1]; for (const id of order) seats[id].log[t] = { c: [], e: [] }; } return E.replay({ order, bots: [], seed }, seats); };

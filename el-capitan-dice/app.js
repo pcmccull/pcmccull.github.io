@@ -125,10 +125,10 @@ const die = (n, bg, fg, label, off) => `<svg class="${off ? 'off' : ''}" viewBox
 function trail(st, p, k, list) {
   const l = st.trails[k], marks = p[k], shut = st.closed[k], n = E.filled(st, marks, k);
   return `<section class="trail ${shut ? 'shut' : ''}" style="--c:var(--t${k})" aria-label="${E.COLORS[k]} trail">${st.times ? `<p>${n ? `${n * (n + 1) / 2} × ${n} = ${E.column(st, marks, k)}` : ''}</p>` : ''}${l.map((n, i) => {
-    const on = marks.includes(i), end = i === l.length - 1, can = list.some(m => m.k === k && m.i === i), open = E.open(l, marks);
+    const on = marks.includes(i), end = i === l.length - 1, can = list.some(m => m.k === k && m.i === i), open = E.open(st, l, marks);
     const cls = [end && 'end', on ? 'on' : i < E.last(marks) && 'gone', can && 'can'].filter(Boolean).join(' ');
-    const note = end && !shut ? `<small>Close${open ? st.stack ? `<br>+${E.CLOSING}` : '' : `<br>${marks.length}/${E.need(l)}`}</small>` : '';
-    return `<button class="stone ${cls}" ${can ? '' : 'disabled'} data-do="stone" data-k="${k}" data-i="${i}" aria-label="${E.COLORS[k]} ${n}${end ? `, closes the trail${open ? '' : ` after ${E.need(l)} marks`}` : ''}${on ? ', marked' : can ? ', available' : ''}">${n}${note}</button>`;
+    const note = end && !shut ? `<small>Close${open ? st.stack ? `<br>+${E.CLOSING}` : '' : `<br>${marks.length}/${E.need(st, l)}`}</small>` : '';
+    return `<button class="stone ${cls}" ${can ? '' : 'disabled'} data-do="stone" data-k="${k}" data-i="${i}" aria-label="${E.COLORS[k]} ${n}${end ? `, closes the trail${open ? '' : ` after ${E.need(st, l)} marks`}` : ''}${on ? ', marked' : can ? ', available' : ''}">${n}${note}</button>`;
   }).join('')}${shut ? '<b>Closed</b>' : ''}</section>`;
 }
 // One small box for each penalty a player can take, crossed once it's taken.
@@ -168,7 +168,7 @@ function paintGame() {
   }
   else if (playing) {
     const sum = roll[0] + roll[1], undo = draft.c ? '<button data-do="undo">Undo</button>' : '';
-    const got = draft.c?.length || draft.e, cost = st.roller && both && !got ? ` −${E.PENALTY}${st.missed[who] + 1 === st.limit ? ', ends game' : ''}` : ''; // what a roller pays for marking nothing
+    const got = draft.c?.length || draft.e, cost = st.roller && both && !got ? ` −${E.penalty(st)}${st.missed[who] + 1 === st.limit ? ', ends game' : ''}` : ''; // what a roller pays for marking nothing
     text = !second ? `Tap ${/^(8|11)$/.test(sum) ? 'an' : 'a'} ${sum}` : can.length ? 'White + color: tap one' : got ? '' : draft.c ? 'Skipped' : 'No match';
     btn = undo + (second ? `<button class="${can.length ? '' : 'go'} ${cost ? 'bad' : ''}" data-do="done">${can.length ? 'Skip' : 'Done'}${cost}</button>` : '<button data-do="skip">Skip</button>');
   } else text = `Waiting for ${st.waiting.length > 3 ? st.waiting.length + ' players' : list(st.waiting.map(nameOf))}${st.roller && !seen ? ' to roll' : ''}`;
@@ -181,7 +181,7 @@ function paintGame() {
   if (st.over) {
     const rows = game.order.map(id => ({ id, p: st.P[id], missed: st.missed[id], rank: E.rank(st, st.P[id], st.missed[id]) })).sort((a, b) => b.rank - a.rank), top = rows.filter(x => x.rank === rows[0].rank);
     $('end').innerHTML = `<h2>${top.length === 1 && my.length === 1 && top[0].id === my[0] ? 'You win!' : `${esc(list(top.map(x => nameOf(x.id))))} ${top.length > 1 ? 'tie!' : 'wins!'}`}</h2><div class="list">${rows.map(({ id, p, missed }) => {
-      const more = [E.closes(st.trails, p) && `Closed ${list(E.COLORS.filter((_, k) => p[k].includes(st.trails[k].length - 1)))}`, missed && `Penalties −${missed * E.PENALTY}`].filter(Boolean).join('. ');
+      const more = [E.closes(st.trails, p) && `Closed ${list(E.COLORS.filter((_, k) => p[k].includes(st.trails[k].length - 1)))}`, missed && `Penalties −${missed * E.penalty(st)}`].filter(Boolean).join('. ');
       return `<div class="item"><span>${esc(nameOf(id))}${more ? `<small>${more}</small>` : ''}</span><b class="slab">${E.score(st, p, missed)}</b></div>`;
     }).join('')}</div>`;
   }
