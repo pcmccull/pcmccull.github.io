@@ -38,6 +38,11 @@ a.deepEqual(r.P.x, [[4], [], [8], []]); a.deepEqual(r.P.y, [[4], [], [], []]); a
 s.y.rolls[1] = [1, 1, 1, 1, 1, 1]; s.x.log[1] = s.y.log[1] = { c: [], e: [] }; r = E.replay(g, s);
 a.deepEqual(r.missed, { x: 0, y: 1 }); a.equal(E.score(r.trails, r.P.y, r.missed.y), -1); a.equal(r.roller, 'x'); // only the roller pays
 
+// the penalty limit: the fourth ends the game with up to five players, the third with more
+const idle = (n, seed, rounds) => { const order = [...Array(n)].map((_, i) => 'p' + i), seats = Object.fromEntries(order.map(id => [id, bare()])); for (let t = 0; t < rounds; t++) { seats[order[t % n]].rolls[t] = [1, 1, 1, 1, 1, 1]; for (const id of order) seats[id].log[t] = { c: [], e: [] }; } return E.replay({ order, bots: [], seed }, seats); };
+a(!idle(2, E.SEED, 6).over); r = idle(2, E.SEED, 9); a(r.over); a.equal(r.t, 7); a.deepEqual(r.missed, { p0: 4, p1: 3 }); // the table's total doesn't count
+a.equal(idle(5, E.SEED, 40).t, 16); a.equal(idle(6, E.SEED, 40).t, 13); a(!idle(2, E.ROLLER, 40).over); // no limit at tables from before it
+
 // older tables: own dice, two marks each, no penalty
 const og = { ...g, seed: E.SLOPES + 'x' }, os = { x: bare(), y: bare() };
 os.x.rolls[0] = os.y.rolls[0] = [3, 3, 1, 1, 1, 1]; os.x.log[0] = { c: [0, 4], e: [2, 8] }; a.deepEqual(E.replay(og, os).waiting, ['y']);
@@ -50,6 +55,6 @@ for (const n of [2, 3, 5, 6, 8, 10]) {
     const r = E.replay(table(n, E.SEED + i), {}), ranks = ranksOf(r), top = Math.max(...ranks);
     a(r.over);  turns += r.t; short += r.closed.filter(Boolean).length < 2; fines += Object.values(r.missed).reduce((x, y) => x + y) / n; most = Math.max(most, r.t); ties += ranks.filter(x => x === top).length > 1;
   }
-  console.log(n, 'players: rounds', (turns / N).toFixed(1), 'most', most, 'shared wins', (ties / N).toFixed(2), 'ended with nothing left to close', (short / N).toFixed(2), 'penalties each', (fines / N).toFixed(1));
+  console.log(n, 'players: rounds', (turns / N).toFixed(1), 'most', most, 'shared wins', (ties / N).toFixed(2), 'ended by penalties', (short / N).toFixed(2), 'penalties each', (fines / N).toFixed(1));
 }
 console.log('ok');

@@ -41,6 +41,8 @@ h2{font-size:24px}
 #who button{flex:none;padding:4px 12px;border-radius:22px;font-size:15px}#who button:first-child{margin-left:auto}#who button:last-child{margin-right:auto}
 #who button[aria-pressed=true]{background:var(--snow);color:var(--ink)}
 #who svg{width:17px;height:17px;vertical-align:-3px;margin-right:6px}
+.pen{display:flex;gap:3px;justify-content:center;margin-top:3px}.pen i{width:11px;height:11px;border-radius:3px;box-shadow:inset 0 0 0 1.5px currentColor;opacity:.55}
+.pen .hit{opacity:1;box-shadow:none;background:linear-gradient(45deg,transparent 42%,#fff 42% 58%,transparent 58%),linear-gradient(-45deg,transparent 42%,#fff 42% 58%,transparent 58%),#c8371b}
 #who .busy::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--glow);margin-right:6px}
 #say{font:400 clamp(15px,4.3vw,19px)/1.2 "Alfa Slab One",Rockwell,serif;text-align:center;padding:0 10px 7px;overflow-wrap:anywhere}#say:empty{display:none}
 #sheet{flex:1;display:grid;grid-template-columns:repeat(4,1fr);gap:7px;padding:4px 9px 9px;min-height:380px;max-height:680px}
@@ -99,15 +101,15 @@ dialog h3{margin:0 0 6px;font-size:17px}
   <ol><li><b>One player rolls</b> for the whole table, and the roll goes around in order. The small die marks who is rolling.</li>
   <li><b>White dice, for everyone:</b> add them up and mark that number in any column, or skip.</li>
   <li><b>Colored dice, for the roller only:</b> after the white dice, the roller may add one white die to one colored die and mark that number in the column of that color.</li>
-  <li><b>The roller has to mark something.</b> Marking nothing costs 2 points.</li>
+  <li><b>The roller has to mark something.</b> Marking nothing is a penalty and costs 2 points. The boxes under each name show penalties taken.</li>
   <li><b>Move top to bottom.</b> You can’t go back to a number you skipped.</li></ol>
   <ul><li><b>Closing a trail:</b> the gold number at the bottom of each trail closes it for everyone once the round is over. You need enough marks on that trail first; the count beside it shows how many: 5 with up to five players, 3 with six or more. It’s worth 3 points, and every other number is worth 1.</li>
-  <li><b>Winning:</b> the game ends when two trails are closed, and the most points wins. Ties go to whoever closed more trails, then to the longest run without a skip.</li>
+  <li><b>Winning:</b> the game ends for everyone when two trails are closed, or when one player has 4 penalties (3 with six or more players). The most points wins. Ties go to whoever closed more trails, then to the longest run without a skip.</li>
   <li><b>Bigger tables:</b> with six or more players, the trails run between 2 and 10 instead of 2 and 12.</li></ul>
   <button class="go" id="rulesX">Got it</button></dialog>
-<script src="engine.js?v=1798126363"></script>
+<script src="engine.js?v=1798126677"></script>
 <script src="lib/mqtt.min.js"></script>
 <script src="lib/qrcode.js"></script>
-<script src="net.js?v=1798126363"></script>
-<script src="app.js?v=1798126363"></script>
+<script src="net.js?v=1798126677"></script>
+<script src="app.js?v=1798126677"></script>
 </body></html>

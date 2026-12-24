@@ -131,6 +131,8 @@ function trail(st, p, k, list) {
     return `<button class="stone ${cls}" ${can ? '' : 'disabled'} data-do="stone" data-k="${k}" data-i="${i}" aria-label="${E.COLORS[k]} ${n}${end ? `, closes the trail${open ? '' : ` after ${E.need(l)} marks`}` : ''}${on ? ', marked' : can ? ', available' : ''}">${n}${note}</button>`;
   }).join('')}${shut ? '<b>Closed</b>' : ''}</section>`;
 }
+// One small box for each penalty a player can take, crossed once it's taken.
+const penalties = (st, id) => st.limit ? `<span class="pen" role="img" aria-label="${st.missed[id]} of ${st.limit} penalties">${Array.from({ length: st.limit }, (_, i) => `<i class="${i < st.missed[id] ? 'hit' : ''}"></i>`).join('')}</span>` : '';
 const list = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l.at(-1) : l[0];
 function paintGame() {
   const st = E.replay(game, seats), my = mine().filter(id => game.order.includes(id)), actor = my.find(id => st.waiting.includes(id)) || null;
@@ -147,8 +149,9 @@ function paintGame() {
     p = E.play(st.trails, st.closed, p, roll, { c: draft.c, e: draft.e }, both);
     can = !second ? first : draft.e || !both ? [] : E.moves(st.trails, st.closed, p, roll, true);
   }
-  $('who').innerHTML = game.order.map(id => `<button data-do="view" data-id="${esc(id)}" aria-pressed="${id === who}" class="${st.waiting.includes(id) ? 'busy' : ''}">${id === st.roller && !st.over ? ROLLER : ''}${esc(nameOf(id))} ${E.score(st.trails, id === who ? p : st.P[id], st.missed[id])}</button>`).join('');
-  $('say').textContent = st.over ? '' : who !== actor && view ? `${nameOf(who)}’s sheet` : my.length > 1 && actor ? `${nameOf(actor)}’s turn` : '';
+  $('who').innerHTML = game.order.map(id => `<button data-do="view" data-id="${esc(id)}" aria-pressed="${id === who}" class="${st.waiting.includes(id) ? 'busy' : ''}">${id === st.roller && !st.over ? ROLLER : ''}${esc(nameOf(id))} ${E.score(st.trails, id === who ? p : st.P[id], st.missed[id])}${penalties(st, id)}</button>`).join('');
+  const out = st.over && st.limit ? game.order.filter(id => st.missed[id] >= st.limit) : [];
+  $('say').textContent = out.length ? `${list(out.map(nameOf))} took ${st.limit} penalties` : st.over ? '' : who !== actor && view ? `${nameOf(who)}’s sheet` : my.length > 1 && actor ? `${nameOf(actor)}’s turn` : '';
   $('sheet').className = playing ? 'choosing' : '';
   $('sheet').innerHTML = st.trails.map((_, k) => trail(st, p, k, can)).join('');
 
@@ -165,7 +168,7 @@ function paintGame() {
   }
   else if (playing) {
     const sum = roll[0] + roll[1], undo = draft.c ? '<button data-do="undo">Undo</button>' : '';
-    const got = draft.c?.length || draft.e, cost = st.roller && both && !got ? ` −${E.PENALTY}` : ''; // what a roller pays for marking nothing
+    const got = draft.c?.length || draft.e, cost = st.roller && both && !got ? ` −${E.PENALTY}${st.missed[who] + 1 === st.limit ? ', ends game' : ''}` : ''; // what a roller pays for marking nothing
     text = !second ? `Tap ${/^(8|11)$/.test(sum) ? 'an' : 'a'} ${sum}` : can.length ? 'White + color: tap one' : got ? '' : draft.c ? 'Skipped' : 'No match';
     btn = undo + (second ? `<button class="${can.length ? '' : 'go'}" data-do="done">${can.length ? 'Skip' : 'Done'}${cost}</button>` : '<button data-do="skip">Skip</button>');
   } else text = `Waiting for ${st.waiting.length > 3 ? st.waiting.length + ' players' : list(st.waiting.map(nameOf))}${st.roller && !seen ? ' to roll' : ''}`;

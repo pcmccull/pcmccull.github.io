@@ -2,10 +2,10 @@
 // each player's own record of rolls and marks, so no two devices write the same data.
 (function (root) {
   // A table's seed says which rules it uses, so a game already under way keeps its own.
-  // SLOPES tables: everyone rolls their own dice each round. HILLS tables: the same, on older trails.
-  const SEED = 'roller-', SLOPES = 'slopes-', HILLS = 'hills-';
+  // ROLLER tables: penalties never end the game. SLOPES tables: everyone rolls their own dice each round. HILLS tables: the same, on older trails.
+  const SEED = 'limit-', ROLLER = 'roller-', SLOPES = 'slopes-', HILLS = 'hills-';
   const is = (seed, kind) => String(seed).startsWith(kind);
-  const known = seed => [SEED, SLOPES, HILLS].some(kind => is(seed, kind));
+  const known = seed => [SEED, ROLLER, SLOPES, HILLS].some(kind => is(seed, kind));
   const COLORS = ['Plum', 'Green', 'Clay', 'Blue'];
   // Two trails count up and two count down. Bigger tables get shorter trails.
   const count = (...stops) => { const l = [stops[0]]; for (const to of stops) while (l.at(-1) !== to) l.push(l.at(-1) + Math.sign(to - l.at(-1))); return l; };
@@ -84,18 +84,19 @@
   // One player rolls for the table, and the turn passes around in order. Everyone may use the white dice;
   // only the roller may then use a colored one. A round ends when every player's entry is in.
   function replay(game, seats) {
-    const trails = trailsFor(game), order = game.order, shared = is(game.seed, SEED);
+    const trails = trailsFor(game), order = game.order, shared = is(game.seed, SEED) || is(game.seed, ROLLER);
+    const limit = !is(game.seed, SEED) ? 0 : order.length >= BIG_TABLE ? 3 : 4; // one player with this many penalties ends the game; 0 means no limit
     let P = Object.fromEntries(order.map(id => [id, newPlayer()])), closed = trails.map(() => false), news = [];
     const missed = Object.fromEntries(order.map(id => [id, 0])); // times each player rolled and marked nothing
     for (let t = 0; ; t++) {
       const count = closed.filter(Boolean).length, left = trails.filter((l, k) => !closed[k] && order.some(id => hope(l, P[id][k]))).length;
-      const over = count >= ENDS || count + left < ENDS, roller = shared ? order[t % order.length] : null;
+      const over = count >= ENDS || (limit > 0 && order.some(id => missed[id] >= limit)) || count + left < ENDS, roller = shared ? order[t % order.length] : null;
       const random = Object.fromEntries(order.filter(id => isBot(game, id)).map(id => [id, rng(game.seed, t + ':' + id)]));
       const rollOf = id => random[id] ? rollDice(random[id]) : okRoll(seats[id]?.rolls?.[t]) ? seats[id].rolls[t] : null;
       const one = shared && !over ? rollOf(roller) : null;
       const rolls = Object.fromEntries(order.map(id => [id, shared ? one : rollOf(id)]));
       const waiting = over ? [] : shared && !one ? [roller] : order.filter(id => !random[id] && !(rolls[id] && seats[id]?.log?.[t]));
-      if (over || waiting.length) return { t, P, trails, closed, rolls, roller, missed, waiting, news, over };
+      if (over || waiting.length) return { t, P, trails, closed, rolls, roller, missed, limit, waiting, news, over };
       const next = Object.fromEntries(order.map(id => {
         const both = !shared || id === roller;
         return [id, random[id] ? playBot(trails, closed, P[id], rolls[id], random[id], both, shared ? PENALTY : 0) : play(trails, closed, P[id], rolls[id], seats[id].log[t], both)];
@@ -107,6 +108,6 @@
       closed = closed.map((was, k) => was || news.some(x => x.k === k));
     }
   }
-  const api = { SEED, SLOPES, HILLS, PENALTY, known, COLORS, BIG_TABLE, trailsFor, rollDice, last, need, open, moves, mark, play, score, closes, rank, isBot, replay };
+  const api = { SEED, ROLLER, SLOPES, HILLS, PENALTY, known, COLORS, BIG_TABLE, trailsFor, rollDice, last, need, open, moves, mark, play, score, closes, rank, isBot, replay };
   if (typeof module !== 'undefined') module.exports = api; else root.Engine = api;
 })(globalThis);
