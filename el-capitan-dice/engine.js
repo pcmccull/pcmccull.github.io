@@ -1,14 +1,24 @@
 // El Capitan Dice rules engine. Pure functions: the whole game is replayed from
 // each player's own record of rolls and marks, so no two devices write the same data.
 (function (root) {
-  const SEED = 'hills-'; // tables with these rules have seeds that start like this
+  // A table's seed says which trails it uses, so a game already under way keeps its own.
+  const SEED = 'slopes-', HILLS = 'hills-';
+  const known = seed => [SEED, HILLS].some(x => String(seed).startsWith(x));
   const COLORS = ['Plum', 'Green', 'Clay', 'Blue'];
-  // Every trail counts one way to its turn, then back. Bigger tables get shorter trails.
-  const count = (a, b, c) => { const l = [a]; for (const to of [b, c]) while (l.at(-1) !== to) l.push(l.at(-1) + Math.sign(to - l.at(-1))); return l; };
-  const LONG = [count(5, 10, 6), count(9, 4, 8), count(6, 11, 7), count(8, 3, 7)];
-  const SHORT = [count(5, 9, 7), count(9, 5, 7), count(6, 10, 8), count(8, 4, 6)];
+  // Two trails count up and two count down. Bigger tables get shorter trails.
+  const count = (...stops) => { const l = [stops[0]]; for (const to of stops) while (l.at(-1) !== to) l.push(l.at(-1) + Math.sign(to - l.at(-1))); return l; };
+  const LONG = [count(2, 12), count(2, 12), count(12, 2), count(12, 2)];
+  const SHORT = [count(2, 10), count(2, 10), count(10, 2), count(10, 2)];
+  // The trails before these: each counted one way, then turned back.
+  const HILLS_LONG = [count(5, 10, 6), count(9, 4, 8), count(6, 11, 7), count(8, 3, 7)];
+  const HILLS_SHORT = [count(5, 9, 7), count(9, 5, 7), count(6, 10, 8), count(8, 4, 6)];
+  // Marks needed before a trail's last number opens, by the length of the trail.
+  const NEED = { 11: 5, 9: 3, 10: 6, 7: 5 };
   const BIG_TABLE = 6, ENDS = 2, CLOSING = 3; // two closed trails end the game; a closing number is worth three
-  const trailsFor = game => game.order.length >= BIG_TABLE ? SHORT : LONG;
+  const trailsFor = game => {
+    const big = game.order.length >= BIG_TABLE;
+    return String(game.seed).startsWith(HILLS) ? big ? HILLS_SHORT : HILLS_LONG : big ? SHORT : LONG;
+  };
 
   // Repeatable random numbers for bots, so every device sees the same bot rolls.
   function rng(seed, t) {
@@ -28,8 +38,8 @@
   // A player is one list of marked positions per trail.
   const newPlayer = () => [[], [], [], []];
   const last = marks => marks.at(-1) ?? -1;
-  // The last number on a trail closes it for everyone. It takes this many marks on the trail first, so nobody can rush there.
-  const need = trail => Math.ceil(trail.length * 0.6);
+  // The last number on a trail closes it for everyone. It takes a few marks on the trail first.
+  const need = trail => NEED[trail.length];
   const open = (trail, marks) => marks.length >= need(trail);
   const shut = (trail, marks) => last(marks) === trail.length - 1;
   // Can this player still close the trail? Skipping too much loses the chance for good.
@@ -87,6 +97,6 @@
       closed = closed.map((was, k) => was || news.some(x => x.k === k));
     }
   }
-  const api = { SEED, COLORS, BIG_TABLE, trailsFor, rollDice, last, need, open, moves, mark, play, score, closes, rank, isBot, replay };
+  const api = { SEED, HILLS, known, COLORS, BIG_TABLE, trailsFor, rollDice, last, need, open, moves, mark, play, score, closes, rank, isBot, replay };
   if (typeof module !== 'undefined') module.exports = api; else root.Engine = api;
 })(globalThis);

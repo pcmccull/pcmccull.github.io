@@ -76,7 +76,7 @@ function open(id, st) {
   stop = st.watch(id, (g, s) => {
     clearTimeout(t); if ($('note').textContent.startsWith('Still')) note('');
     if (!g) { leave(); note('No table with that code right now. Check the code and try again.'); return; }
-    if (!String(g.seed).startsWith(E.SEED)) { // started with the first version's rules
+    if (!E.known(g.seed)) { // started with the first version's rules
       if (web) { stop(); location.replace('v1/' + (st === web ? '#' + id : '')); return; }
       leave(); note('That table used the old rules. Start a new one.'); return;
     }
@@ -123,7 +123,7 @@ const die = (n, bg, fg, label, off) => `<svg class="${off ? 'off' : ''}" viewBox
 function trail(st, p, k, list) {
   const l = st.trails[k], marks = p[k], lo = Math.min(...l), hi = Math.max(...l), y = n => (hi - n) / (hi - lo) * 100, w = 98 / l.length;
   const line = l.map((n, i) => `${1 + (i + .5) * w},${y(n)}`).join(' ');
-  return `<section class="trail ${st.closed[k] ? 'shut' : ''} ${l[1] > l[0] ? 'hill' : ''}" style="--c:var(--t${k})" aria-label="${E.COLORS[k]} trail"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M-1 ${y(l[0])}L${line} 101 ${y(l.at(-1))}V400H-1Z"/></svg>${l.map((n, i) => {
+  return `<section class="trail ${st.closed[k] ? 'shut' : ''} ${l[1] > l[0] ? 'up' : ''} ${l.at(-1) * 2 > lo + hi ? 'high' : ''}" style="--c:var(--t${k})" aria-label="${E.COLORS[k]} trail"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M-1 ${y(l[0])}L${line} 101 ${y(l.at(-1))}V400H-1Z"/></svg>${l.map((n, i) => {
     const on = marks.includes(i), end = i === l.length - 1, can = list.some(m => m.k === k && m.i === i), open = E.open(l, marks);
     const cls = [end && 'end', end && open && 'open', on ? 'on' : i < E.last(marks) && 'gone', can && 'can'].filter(Boolean).join(' ');
     return `<button class="stone ${cls}" style="left:${1 + i * w}%;width:${w}%;--y:${y(n) / 100}" ${can ? '' : 'disabled'} data-do="stone" data-k="${k}" data-i="${i}" ${end ? `data-need="${open ? '' : `${marks.length}/${E.need(l)}`}"` : ''} aria-label="${E.COLORS[k]} ${n}${end ? `, closes the trail${open ? '' : ` after ${E.need(l)} marks`}` : ''}${on ? ', marked' : can ? ', available' : ''}"><i>${n}</i></button>`;
@@ -256,7 +256,7 @@ if (was?.[0] === 'L' && local.d.game && !(web && location.hash)) open(was.slice(
   net.tables((all, cached) => {
     if (cached && !all.length) return;
     clearTimeout(late);
-    const l = all.filter(g => g.open && String(g.seed).startsWith(E.SEED));
+    const l = all.filter(g => g.open && E.known(g.seed));
     $('tables').innerHTML = l.map(g => `<div class="item"><span>${esc(clean(g.host) || 'Player')}’s table</span><button data-do="table" data-id="${esc(g.id)}">Open</button></div>`).join('') || '<p>No tables open. Start one and your friends will see it here.</p>';
   }, e => { clearTimeout(late); $('tables').innerHTML = '<p>Shared tables aren’t available right now.</p>'; console.warn(e); });
 })();
