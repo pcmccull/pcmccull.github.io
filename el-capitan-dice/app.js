@@ -6,7 +6,6 @@ const mem = { get(k) { try { return localStorage.getItem('sb-' + k); } catch { r
 const rid = () => Math.random().toString(36).slice(2, 10);
 const MAX = 10;
 const BOTS = ['Marmot', 'Ibex', 'Raven', 'Lynx', 'Otter', 'Badger', 'Heron', 'Wolf', 'Hare'];
-const BOOT = '<svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="9" fill="#10272f"/><path d="M6 4h4v5l4 1.6V14H5V9z" fill="#ffd27a"/></svg>';
 const device = mem.get('me') || rid(); mem.set('me', device);
 let account = null, me = device; // the account id on shared tables, this phone's id otherwise
 const setMe = st => { me = (st !== local && account) || device; };
@@ -47,7 +46,7 @@ let net = null, store = null, gid = null, stop = null, game = null, seats = {}, 
 const note = (t, keep) => { clearTimeout(noteT); $('note').textContent = t; $('note').hidden = !t; if (t && !keep) noteT = setTimeout(() => note(''), 6000); };
 const fail = e => { console.warn(e); note(WHY[e?.code] || (e?.code === 'invalid_argument' ? 'You can watch but not play yet. Ask the owner to invite you as an Editor.' : 'That didn’t save. Check your connection and try again.')); };
 const web = window.WebNet || null; // set only on the stand-alone site, where friends join by link
-const WHY = { full: 'That table is full.', started: 'That climb has already started. You can watch.', 'in use': 'That hiker is still connected on another phone.', gone: 'That table has gone.' };
+const WHY = { full: 'That table is full.', started: 'That game has already started. You can watch.', 'in use': 'That player is still connected on another phone.', gone: 'That table has gone.' };
 
 // ---- "Nice", "Neat", "Wow" when a step is picked ----
 let tts = null, sound = mem.get('sound') !== 'off', lastWord = '';
@@ -65,8 +64,8 @@ function cheer(x, y) {
 }
 const act = f => async (...a) => { if (busy) return; busy = true; try { await f(...a); } catch (e) { fail(e); } finally { busy = false; paint(); } };
 const mine = () => Object.keys(seats).filter(id => seats[id].o === me).sort((a, b) => (seats[a].at || 0) - (seats[b].at || 0));
-const nameOf = id => clean(seats[id]?.name || (game?.bots || []).find(b => b.id === id)?.name) || 'Hiker';
-const myName = () => clean($('name').value) || 'Hiker';
+const nameOf = id => clean(seats[id]?.name || (game?.bots || []).find(b => b.id === id)?.name) || 'Player';
+const myName = () => clean($('name').value) || 'Player';
 const show = id => { for (const x of ['home', 'lobby', 'game']) $(x).hidden = x !== id; $('leaveBtn').hidden = id === 'home'; };
 
 function open(id, st) {
@@ -77,12 +76,16 @@ function open(id, st) {
   stop = st.watch(id, (g, s) => {
     clearTimeout(t); if ($('note').textContent.startsWith('Still')) note('');
     if (!g) { leave(); note('No table with that code right now. Check the code and try again.'); return; }
+    if (!String(g.seed).startsWith(E.SEED)) { // started with the first version's rules
+      if (web) { stop(); location.replace('v1/' + (st === web ? '#' + id : '')); return; }
+      leave(); note('That table used the old rules. Start a new one.'); return;
+    }
     game = g; seats = s; paint();
   }, e => { clearTimeout(t); fail(e); });
 }
 function leave() {
-  // Leaving in the middle of a climb keeps the way back on the home screen.
-  mem.set('last', now && now.st.phase !== 'over' && mine().length ? mem.get('at') : null); now = null; paintBack();
+  // Leaving in the middle of a game keeps the way back on the home screen.
+  mem.set('last', now && !now.st.over && mine().length ? mem.get('at') : null); now = null; paintBack();
   stop?.(); stop = null; gid = null; game = null; seats = {}; mem.set('at', null); if (web) history.replaceState(null, '', location.pathname); show('home'); scrollTo(0, 0);
 }
 const paintBack = () => { const l = mem.get('last'); $('backBtn').hidden = !l || (l[0] === 'L' ? !local.d.game : !net); };
@@ -91,7 +94,7 @@ const seatDoc = (name, at = Date.now()) => ({ o: me, name, at, rolls: {}, log: {
 const create = async (st, bots, names, extra = {}) => {
   setMe(st);
   const id = st.code?.() || rid(), now = Date.now();
-  await st.create(id, { created: now, by: me, host: names[0], bots, open: true, seed: rid(), ...extra });
+  await st.create(id, { created: now, by: me, host: names[0], bots, open: true, seed: E.SEED + rid(), ...extra });
   for (const [i, n] of names.entries()) await st.seat(id, i ? me + '-' + rid() : me, seatDoc(n, now + i));
   return id;
 };
@@ -101,93 +104,71 @@ const inviteUrl = () => `${location.origin}${location.pathname}#${gid}`;
 function paintLobby() {
   const typed = $('joinName'), focus = typed && document.activeElement === typed; if (typed) { $('name').value = typed.value; mem.set('name', typed.value); }
   const ids = Object.keys(seats).sort((a, b) => (seats[a].at || 0) - (seats[b].at || 0)), bots = game.bots || [], n = ids.length + bots.length, my = mine(), onPhone = store === local;
-  $('lobbyT').textContent = onPhone ? 'Who is climbing?' : `${clean(game.host) || 'Hiker'}’s table`;
+  $('lobbyT').textContent = onPhone ? 'Who is playing?' : `${clean(game.host) || 'Player'}’s table`;
   $('lobbyP').textContent = onPhone ? 'Add friends to pass this phone around, or add bots.' : web ? 'Friends scan the square with their phone camera, or open the game and type the room code. Start when everyone is here.' : 'Friends open this same page and tap Join. Start when everyone is here.';
   const ask = web && !onPhone ? gid : '';
   if ($('ask').dataset.code !== ask) { $('ask').dataset.code = ask; $('ask').hidden = !ask; $('ask').innerHTML = ask ? `<div>${web.qr(inviteUrl())}</div><p>Room code<b class="slab">${esc(ask)}</b></p>` : ''; }
   $('seats').innerHTML = ids.map(id => `<div class="item"><span>${seats[id].o === me && id !== me ? `<input id="n-${esc(id)}" data-name="${esc(id)}" maxlength="14" aria-label="Name of a player on this phone" value="${esc(nameOf(id))}">` : esc(nameOf(id)) + (id === me ? '<small>You</small>' : '')}</span>${seats[id].o === me && id !== me ? `<button data-do="unseat" data-id="${esc(id)}">Remove</button>` : ''}</div>`).join('')
     + bots.map(b => `<div class="item"><span>${esc(clean(b.name))}<small>Bot</small></span>${my.length ? `<button data-do="unbot" data-id="${esc(b.id)}">Remove</button>` : ''}</div>`).join('');
   $('lobbyB').innerHTML = (web && !onPhone ? '<button data-do="invite">Send a link</button>' : '') + (my.length
-    ? `<button data-do="bot" ${n >= MAX ? 'disabled' : ''}>Add a bot</button><button data-do="extra" ${n >= MAX ? 'disabled' : ''}>Add someone on this phone</button><button class="go" data-do="start" ${n < 2 ? 'disabled' : ''}>${n < 2 ? 'Needs two hikers' : 'Start climbing'}</button>`
+    ? `<button data-do="bot" ${n >= MAX ? 'disabled' : ''}>Add a bot</button><button data-do="extra" ${n >= MAX ? 'disabled' : ''}>Add someone on this phone</button><button class="go" data-do="start" ${n < 2 ? 'disabled' : ''}>${n < 2 ? 'Needs two players' : 'Start'}</button>`
     : `<input id="joinName" maxlength="14" aria-label="Your name" placeholder="Your name" value="${esc($('name').value)}"><button class="go" data-do="join" ${n >= MAX ? 'disabled' : ''}>${n >= MAX ? 'Table is full' : 'Join this table'}</button>`);
   if (focus) { const i = $('joinName'); i?.focus(); i?.setSelectionRange(i.value.length, i.value.length); }
 }
 
 // ---- game ----
 const pips = [[], [4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
-const die = (n, bg, fg, label) => `<svg viewBox="0 0 42 42" role="img" aria-label="${label} ${n}"><rect x="1" y="1" width="40" height="39" rx="9" fill="#0006"/><rect x="1" y="0" width="40" height="38" rx="9" fill="${bg}"/>${pips[n].map(p => `<circle cx="${11 + p % 3 * 10}" cy="${9 + Math.floor(p / 3) * 10}" r="3.7" fill="${fg}"/>`).join('')}</svg>`;
-const posX = i => (i + .5) / 12 * 100, posY = i => i % 2 ? 28 : 72;
-
-function current(st) { // the seat on this phone that has to act now
-  return [st.leader, ...mine()].find(id => st.waiting.includes(id) && seats[id]?.o === me) || null;
+const die = (n, bg, fg, label, off) => `<svg class="${off ? 'off' : ''}" viewBox="0 0 42 42" role="img" aria-label="${label} ${n}"><rect x="1" y="1" width="40" height="39" rx="9" fill="#0006"/><rect x="1" y="0" width="40" height="38" rx="9" fill="${bg}"/>${pips[n].map(p => `<circle cx="${11 + p % 3 * 10}" cy="${9 + Math.floor(p / 3) * 10}" r="3.7" fill="${fg}"/>`).join('')}</svg>`;
+// Side view of a trail: a number's height is its value, so you can see it climb and drop.
+function trail(st, p, k, list) {
+  const l = st.trails[k], marks = p[k], lo = Math.min(...l), hi = Math.max(...l), y = n => (hi - n) / (hi - lo) * 100, w = 98 / l.length;
+  const line = l.map((n, i) => `${1 + (i + .5) * w},${y(n)}`).join(' ');
+  return `<section class="trail ${st.closed[k] ? 'shut' : ''} ${l[1] > l[0] ? 'hill' : ''}" style="--c:var(--t${k})" aria-label="${E.COLORS[k]} trail"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M-1 ${y(l[0])}L${line} 101 ${y(l.at(-1))}V400H-1Z"/></svg>${l.map((n, i) => {
+    const on = marks.includes(i), end = i === l.length - 1, can = list.some(m => m.k === k && m.i === i), open = E.open(l, marks);
+    const cls = [end && 'end', end && open && 'open', on ? 'on' : i < E.last(marks) && 'gone', can && 'can'].filter(Boolean).join(' ');
+    return `<button class="stone ${cls}" style="left:${1 + i * w}%;width:${w}%;--y:${y(n) / 100}" ${can ? '' : 'disabled'} data-do="stone" data-k="${k}" data-i="${i}" ${end ? `data-need="${open ? '' : `${marks.length}/${E.need(l)}`}"` : ''} aria-label="${E.COLORS[k]} ${n}${end ? `, closes the trail${open ? '' : ` after ${E.need(l)} marks`}` : ''}${on ? ', marked' : can ? ', available' : ''}"><i>${n}</i></button>`;
+  }).join('')}${st.closed[k] ? '<b>Closed</b>' : ''}</section>`;
 }
+const list = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l.at(-1) : l[0];
 function paintGame() {
-  const st = E.replay(game, seats), actor = current(st), my = mine().filter(id => game.order.includes(id)), over = st.phase === 'over';
-  const key = `${st.t}:${st.phase}:${actor}`;
+  const st = E.replay(game, seats), my = mine().filter(id => game.order.includes(id)), actor = my.find(id => st.waiting.includes(id)) || null;
+  const roll = actor && st.rolls[actor], key = `${st.t}:${!!roll}:${actor}`;
   if (key !== draftKey) { draftKey = key; draft = {}; view = null; }
-  const who = game.order.includes(view) ? view : actor || my[0] || game.order[0];
-  const leads = who === st.leader, playing = who === actor && st.phase === 'move';
-  let p = st.P[who], list = [], stage = 'call';
+  const who = game.order.includes(view) ? view : actor || my[0] || game.order[0], playing = who === actor && !!roll;
+  // Mark 1 is open until it is taken or skipped, then mark 2. With no first mark to take, go straight to the second.
+  let p = st.P[who], can = [], second = false;
   if (playing) {
-    const calls = E.callMoves(p, st.closed, st.roll);
-    if (draft.c?.length && leads) p = E.step(p, calls.find(m => m.k === draft.c[0] && m.i === draft.c[1]));
-    if (leads && draft.c) { stage = 'extra'; list = E.extraMoves(p, st.closed, st.roll); } else list = calls;
+    const first = E.moves(st.trails, st.closed, p, roll, false);
+    second = !!draft.c || !first.length;
+    p = E.play(st.trails, st.closed, p, roll, { c: draft.c, e: draft.e });
+    can = !second ? first : draft.e ? [] : E.moves(st.trails, st.closed, p, roll, true);
   }
-  const picked = stage === 'extra' ? draft.e : draft.c, sc = E.score(p);
+  $('who').innerHTML = game.order.map(id => `<button data-do="view" data-id="${esc(id)}" aria-pressed="${id === who}" class="${st.waiting.includes(id) ? 'busy' : ''}">${esc(nameOf(id))} ${E.score(st.trails, id === who ? p : st.P[id])}</button>`).join('');
+  $('say').textContent = st.over ? '' : who !== actor && view ? `${nameOf(who)}’s sheet` : my.length > 1 && actor ? `${nameOf(actor)}’s turn` : st.news.length && !draft.c ? st.news.map(x => `${list(x.by.map(nameOf))} closed ${E.COLORS[x.k]}`).join('. ') : 'Most points wins. 2 closed trails end it.';
+  $('sheet').className = playing ? 'choosing' : '';
+  $('sheet').innerHTML = st.trails.map((_, k) => trail(st, p, k, can)).join('');
 
-  $('who').innerHTML = game.order.map(id => {
-    const s = over ? 'Finished' : st.waiting.includes(id) ? (st.phase === 'roll' ? 'Rolling' : 'Choosing') : st.phase === 'roll' ? 'Ready' : 'Done';
-    return `<button data-do="view" data-id="${esc(id)}" aria-pressed="${id === who}">${esc(nameOf(id))}<span class="slab">${E.score(st.P[id]).total}</span><small>${id === st.leader && !over ? 'Leader, ' + s.toLowerCase() : s}</small></button>`;
-  }).join('');
-
-  const L = st.last, did = L && Object.entries(L.did).filter(([, d]) => d.c || d.e).map(([id, d]) => `${nameOf(id)} ${[d.c, d.e].filter(Boolean).map(m => `${E.TRAILS[m.k].name} ${E.TRAILS[m.k].n[m.i]}`).join(' and ')}`);
-  $('say').textContent = over ? '' : who !== actor && view ? `${nameOf(who)}’s sheet` : L?.summits.length ? `${L.summits.map(k => E.TRAILS[k].name).join(' and ')} summit reached. That trail is closed.` : my.length > 1 && actor ? `${nameOf(actor)}, it’s your move` : L ? `Last turn: ${(did.length > 3 ? did.slice(0, 3).join(', ') + ` and ${did.length - 3} more` : did.join(', ')) || 'nobody moved'}` : 'Everyone starts at the bottom, on the left.';
-
-  $('sheet').innerHTML = E.TRAILS.map((tr, k) => {
-    const marks = p.marks[k], at = marks.at(-1) ?? -1, pts = l => l.map(i => `${posX(i)},${posY(i)}`).join(' ');
-    return `<section class="trail ${st.closed[k] ? 'shut' : ''}" style="--c:var(--t${k})" aria-label="${tr.name} trail"><header><b>${tr.name} ${sc.trails[k]}</b><span>2 each</span><span>3 each</span><span>10</span></header>
-    <div class="path"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts(tr.n.map((_, i) => i))}"/><polyline class="done" points="${pts(marks)}"/></svg>${tr.n.map((n, i) => {
-      const m = list.find(x => x.k === k && x.i === i), pick = picked?.[0] === k && picked[1] === i, on = marks.includes(i), hut = tr.huts.includes(i);
-      const cls = [i === 11 && 'top', on ? 'on' : (i < at || st.closed[k]) && 'gone', m && 'can', m?.boot && 'boot', pick && 'pick'].filter(Boolean).join(' ');
-      return `<button class="stone ${cls}" style="left:${posX(i)}%;top:${posY(i)}%" ${m ? '' : 'disabled'} data-do="stone" data-k="${k}" data-i="${i}" aria-label="${tr.name} ${n}${i === 11 ? ', summit' : ''}${hut ? ', earns a boot' : ''}${on ? ', climbed' : m ? m.boot ? ', costs a boot' : ', available' : ''}"><i>${n}</i>${hut && !on ? BOOT : ''}</button>`;
-    }).join('')}</div></section>`;
-  }).join('');
-
-  // dice and buttons
-  const r = st.roll, rk = r && `${gid}${st.t}`, fresh = rk && rk !== rolled; if (fresh) rolled = rk;
-  const dice = r ? `<div id="dice" class="${fresh ? 'roll' : ''}">${die(r[0], '#fff5e8', '#10272f', 'White die')}${die(r[1], '#fff5e8', '#10272f', 'White die')}<b class="plus">= ${r[0] + r[1]}</b>${E.TRAILS.map((tr, k) => st.closed[k] ? '' : die(r[2 + k], `var(--t${k})`, '#fff5e8', tr.name + ' die')).join('')}</div>` : '';
-  const boots = `${p.boots} ${p.boots === 1 ? 'boot' : 'boots'}, ${p.stumbles} of 4 stumbles`;
+  const rk = playing && `${gid}:${st.t}:${actor}`, fresh = rk && rk !== rolled; if (fresh) rolled = rk;
+  const dice = playing ? `<div id="dice" class="${fresh ? 'roll' : ''}">${roll.map((n, i) => i < 2 ? die(n, '#fff5e8', '#10272f', 'White die') : die(n, `var(--t${i - 2})`, '#fff5e8', E.COLORS[i - 2] + ' die', !second)).join('')}</div>` : '';
   let text = '', btn = '';
-  if (over) btn = `<div class="row">${game.next ? '<button class="go" data-do="next">Go to the rematch</button>' : my.length ? '<button class="go" data-do="again">Play again</button>' : ''}<button data-do="leave">Back to tables</button></div>`;
-  else if (actor && who !== actor) btn = '<button class="go" data-do="view" data-id="">Back to my sheet</button>';
-  else if (st.phase === 'roll' && actor) { text = `${my.length > 1 ? nameOf(actor) + ', you lead' : 'You lead'} this turn. ${boots}.`; btn = '<button class="go" data-do="roll">Roll the dice</button>'; }
+  if (st.over) btn = `${game.next ? '<button class="go" data-do="next">Go to the rematch</button>' : my.length ? '<button class="go" data-do="again">Play again</button>' : ''}<button data-do="leave">Back to tables</button>`;
+  else if (who !== actor && actor) btn = '<button class="go" data-do="view" data-id="">Back to my sheet</button>';
+  else if (actor && !roll) btn = '<button class="go" data-do="roll">Roll</button>';
   else if (playing) {
-    const sum = r[0] + r[1];
-    if (stage === 'call') {
-      text = `${list.length ? `Step on ${/^(8|11)$/.test(sum) ? 'an' : 'a'} ${sum}${list.some(m => m.boot) ? ', or use a boot on a dashed stone' : ''}.` : `No ${sum} in reach.`} ${boots}.`;
-      btn = leads ? '<button data-do="skip">Skip the white dice</button>' : `<button class="go" data-do="done">${draft.c ? 'Take this step' : 'Stay put'}</button>`;
-    } else {
-      const none = !draft.c.length && !draft.e;
-      text = `${list.length ? 'Second step: one white die plus a trail die.' : 'No second step fits.'}${none ? ' Staying put is a stumble, minus 4.' : ''}`;
-      btn = `<div class="row"><button data-do="undo">Undo</button><button class="go" data-do="done">${none ? 'Stumble' : 'Finish turn'}</button></div>`;
-    }
-  } else {
-    const names = st.waiting.map(nameOf);
-    text = `Waiting for ${names.length > 3 ? names.length + ' hikers' : names.join(', ')}${st.phase === 'roll' ? ' to roll' : ''}.`;
-  }
-  // Someone back on a new phone, or in a different browser, picks their own name to get their seat.
-  if (!over && !my.length) btn += `<p>Were you playing? Tap your name to get your seat back.</p><div class="row">${game.order.filter(id => seats[id]).map(id => `<button data-do="claim" data-id="${esc(id)}">I’m ${esc(nameOf(id))}</button>`).join('')}</div>`;
-  // Only tables from before this option was removed can have a bot in someone's seat.
-  const away = !over && my.find(id => E.isBot(game, id, st.t + 1));
-  if (away) btn += `<button class="go" data-do="back" data-id="${esc(away)}">Take my seat back from the bot</button>`;
-  $('tray').innerHTML = dice + (text ? `<p>${esc(text)}</p>` : '') + btn;
+    const sum = roll[0] + roll[1], undo = draft.c ? '<button data-do="undo">Undo</button>' : '';
+    text = !second ? `Tap ${/^(8|11)$/.test(sum) ? 'an' : 'a'} ${sum}` : can.length ? 'White + color: tap one' : draft.c?.length || draft.e ? '' : 'No match';
+    btn = undo + (second ? `<button class="${can.length ? '' : 'go'}" data-do="done">${can.length ? 'Skip' : 'Done'}</button>` : '<button data-do="skip">Skip</button>');
+  } else text = `Waiting for ${st.waiting.length > 3 ? st.waiting.length + ' players' : list(st.waiting.map(nameOf))}`;
+  $('tray').innerHTML = `${dice}<div class="row">${text ? `<p>${esc(text)}</p>` : ''}${btn}</div>`
+    // Someone back on a new phone, or in a different browser, picks their own name to get their seat.
+    + (!st.over && !my.length ? `<p>Were you playing? Tap your name.</p><div class="row">${game.order.filter(id => seats[id]).map(id => `<button data-do="claim" data-id="${esc(id)}">I’m ${esc(nameOf(id))}</button>`).join('')}</div>` : '');
 
-  $('end').hidden = !over;
-  if (over) {
-    const rows = game.order.map(id => ({ id, s: E.score(st.P[id]) })).sort((a, b) => b.s.total - a.s.total), top = rows.filter(x => x.s.total === rows[0].s.total);
-    $('end').innerHTML = `<h2>${esc(top.map(x => nameOf(x.id)).join(' and '))} ${top.length > 1 ? 'share the win' : top[0].id === me && my.length === 1 ? 'won, that’s you' : 'wins the climb'}</h2><div class="list">${rows.map(({ id, s }) => `<div class="item"><span>${esc(nameOf(id))}<small>${s.trails.map((v, k) => `${E.TRAILS[k].name} ${v}`).join(', ')}, weakest again ${s.weakest}${s.lost ? `, stumbles −${s.lost}` : ''}</small></span><b class="slab">${s.total}</b></div>`).join('')}</div>`;
+  $('end').hidden = !st.over;
+  if (st.over) {
+    const rows = game.order.map(id => ({ id, p: st.P[id], rank: E.rank(st.trails, st.P[id]) })).sort((a, b) => b.rank - a.rank), top = rows.filter(x => x.rank === rows[0].rank);
+    $('end').innerHTML = `<h2>${top.length === 1 && my.length === 1 && top[0].id === my[0] ? 'You win!' : `${esc(list(top.map(x => nameOf(x.id))))} ${top.length > 1 ? 'tie!' : 'wins!'}`}</h2><div class="list">${rows.map(({ id, p }) => `<div class="item"><span>${esc(nameOf(id))}${E.closes(st.trails, p) ? `<small>Closed ${list(E.COLORS.filter((_, k) => p[k].includes(st.trails[k].length - 1)))}</small>` : ''}</span><b class="slab">${E.score(st.trails, p)}</b></div>`).join('')}</div>`;
   }
-  return { st, actor, leads, stage };
+  return { st, actor, second };
 }
 let now = null;
 function paint() {
@@ -205,24 +186,20 @@ const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.f
 const doing = {
   bot: act(async () => { const b = game.bots || [], name = BOTS.find(n => !b.some(x => x.name === n)) || 'Bot'; await store.game(gid, { bots: [...b, { id: 'bot-' + rid(), name }] }); }),
   unbot: act(async d => store.game(gid, { bots: game.bots.filter(b => b.id !== d.id) })),
-  extra: act(async () => store.seat(gid, me + '-' + rid(), seatDoc(`Hiker ${Object.keys(seats).length + 1}`))),
+  extra: act(async () => store.seat(gid, me + '-' + rid(), seatDoc(`Player ${Object.keys(seats).length + 1}`))),
   unseat: act(async d => store.unseat(gid, d.id)),
   join: act(async () => { $('name').value = $('joinName').value; mem.set('name', $('name').value); await store.seat(gid, me, seatDoc(myName())); }),
   start: act(async () => store.game(gid, { open: false, order: shuffle([...Object.keys(seats), ...(game.bots || []).map(b => b.id)]).slice(0, MAX) })),
   view: d => { view = d.id || null; paint(); },
-  roll: act(async () => { const { st, actor } = now; if (actor && st.phase === 'roll') await store.patch(gid, actor, { rolls: { [st.t]: E.rollDice() } }); }),
+  roll: act(async () => { const { st, actor } = now; if (actor && !st.rolls[actor]) await store.patch(gid, actor, { rolls: { [st.t]: E.rollDice() } }); }),
   stone: (d, el) => {
-    const s = [+d.k, +d.i], { leads, stage } = now;
-    if (stage === 'extra') draft.e = String(draft.e) === String(s) ? undefined : s;
-    else draft.c = !leads && String(draft.c) === String(s) ? undefined : s;
-    const got = String(stage === 'extra' ? draft.e : draft.c) === String(s), box = el.getBoundingClientRect();
-    paint();
-    if (got) cheer(box.left + box.width / 2, box.top);
+    const s = [+d.k, +d.i], box = el.getBoundingClientRect();
+    if (now.second) draft = { c: draft.c || [], e: s }; else draft = { c: s };
+    paint(); cheer(box.left + box.width / 2, box.top);
   },
-  skip: () => { draft.c = []; paint(); },
-  undo: () => { if (draft.e) draft.e = undefined; else draft = {}; paint(); },
-  done: act(async () => { const { st, actor } = now; if (actor && st.phase === 'move') await store.patch(gid, actor, { log: { [st.t]: { c: draft.c || [], e: draft.e || [] } } }); }),
-  back: act(async d => store.game(gid, { sub: { [d.id]: { [now.st.t + 1]: 0 } } })),
+  skip: () => { draft = { c: [] }; paint(); },
+  undo: () => { draft = draft.e && E.moves(now.st.trails, now.st.closed, now.st.P[now.actor], now.st.rolls[now.actor], false).length ? { c: draft.c } : {}; paint(); },
+  done: act(async () => { const { st, actor } = now; if (actor && st.rolls[actor]) await store.patch(gid, actor, { log: { [st.t]: { c: draft.c || [], e: draft.e || [] } } }); }),
   claim: act(async d => store.patch(gid, d.id, { o: me })),
   again: act(async () => {
     const names = mine().filter(id => game.order.includes(id)).map(nameOf), old = gid, st = store;
@@ -233,7 +210,7 @@ const doing = {
   next: act(async () => { const id = game.next, n = nameOf(mine()[0]), st = store; open(id, st); if (mine().length || n) await st.seat(id, me, seatDoc(n)); }),
   invite: async () => {
     const url = inviteUrl();
-    try { if (navigator.share) await navigator.share({ title: 'El Capitan Dice', text: 'Come climb with me', url }); else { await navigator.clipboard.writeText(url); note('Invite link copied.'); } }
+    try { if (navigator.share) await navigator.share({ title: 'El Capitan Dice', text: 'Come play with me', url }); else { await navigator.clipboard.writeText(url); note('Invite link copied.'); } }
     catch (e) { if (e?.name !== 'AbortError') note(url, true); }
   },
   code: d => goCode($('code').value),
@@ -241,7 +218,7 @@ const doing = {
   table: d => open(d.id, net),
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b && !b.disabled) doing[b.dataset.do]?.({ ...b.dataset }, b); });
-document.addEventListener('change', e => { const id = e.target.dataset?.name; if (id && seats[id]) store.patch(gid, id, { name: clean(e.target.value) || 'Hiker' }).catch(fail); });
+document.addEventListener('change', e => { const id = e.target.dataset?.name; if (id && seats[id]) store.patch(gid, id, { name: clean(e.target.value) || 'Player' }).catch(fail); });
 $('rulesBtn').onclick = () => $('rules').showModal();
 $('rulesX').onclick = () => $('rules').close();
 $('leaveBtn').onclick = act(async () => { if (game?.open && store !== local) for (const id of mine()) await store.unseat(gid, id); leave(); });
@@ -279,8 +256,8 @@ if (was?.[0] === 'L' && local.d.game && !(web && location.hash)) open(was.slice(
   net.tables((all, cached) => {
     if (cached && !all.length) return;
     clearTimeout(late);
-    const l = all.filter(g => g.open);
-    $('tables').innerHTML = l.map(g => `<div class="item"><span>${esc(clean(g.host) || 'Hiker')}’s table</span><button data-do="table" data-id="${esc(g.id)}">Open</button></div>`).join('') || '<p>No tables open. Start one and your friends will see it here.</p>';
+    const l = all.filter(g => g.open && String(g.seed).startsWith(E.SEED));
+    $('tables').innerHTML = l.map(g => `<div class="item"><span>${esc(clean(g.host) || 'Player')}’s table</span><button data-do="table" data-id="${esc(g.id)}">Open</button></div>`).join('') || '<p>No tables open. Start one and your friends will see it here.</p>';
   }, e => { clearTimeout(late); $('tables').innerHTML = '<p>Shared tables aren’t available right now.</p>'; console.warn(e); });
 })();
 }

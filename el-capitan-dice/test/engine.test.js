@@ -1,22 +1,41 @@
-const E=require('../engine.js'),a=require('assert');
-// rules
-let p={marks:[[],[],[],[]],boots:0,stumbles:0},no=[false,false,false,false];
-a.deepEqual(E.callMoves(p,no,[3,3,1,1,1,1]).map(m=>[m.k,m.i]),[[0,0],[0,8],[1,2],[2,4],[3,5]]); // summit 6 on Fern barred
-p.marks[0]=[0];a(!E.callMoves(p,no,[3,3,1,1,1,1]).some(m=>m.k==0&&m.i==0));
-p.marks[1]=[0,1,2,3,4];a(E.callMoves(p,no,[3,3,1,1,1,1]).some(m=>m.k==1&&m.i==11));
-a(!E.callMoves(p,[false,true,false,false],[3,3,1,1,1,1]).some(m=>m.k==1));
-let r=E.play(p,no,[3,3,1,1,1,1],{c:[0,0],e:[]},true);a.equal(r.p.stumbles,1); // illegal = pass = stumble
-a.equal(E.play(p,no,[3,3,1,1,1,1],{c:[]},false).p.stumbles,0);
-let b={marks:[[],[],[],[]],boots:1,stumbles:0};let q=E.play(b,no,[3,4,1,1,1,1],{c:[0,0]},false);a.equal(q.p.boots,0);
-a.equal(E.score({marks:[[0,4],[0],[0],[0]],stumbles:1}).total,3+3+1-4);
-// sims by size
-for(const n of [2,6,8,10]){let T=0,S=0,mx=0,st=0,hi=0,lo=1e9,N=400;for(let g=0;g<N;g++){
- const ids=[...Array(n)].map((_,i)=>'b'+i);const s=E.replay({order:ids,bots:ids.map(id=>({id})),seed:'s'+g},{});
- a.equal(s.phase,'over');T+=s.t;mx=Math.max(mx,s.t);const sc=ids.map(i=>E.score(s.P[i]).total);S+=sc.reduce((x,y)=>x+y)/n;hi=Math.max(hi,...sc);lo=Math.min(lo,...sc);if(s.closed.filter(Boolean).length<2)st++}
- console.log(n,'players: turns',(T/N).toFixed(1),'max',mx,'avg score',(S/N).toFixed(1),'range',lo,hi,'ended by stumbles',st/N)}
-// human + substitution
-let g={order:['h','b'],bots:[{id:'b'}],seed:'x'},s={h:{rolls:{},log:{}}};
-a.equal(E.replay(g,s).phase,'roll');s.h.rolls[0]=[1,2,3,4,5,6];a.equal(E.replay(g,s).phase,'move');
-s.h.log[0]={c:[],e:[]};let z=E.replay(g,s);a.equal(z.t,1);a.equal(z.P.h.stumbles,1);
-g.sub={h:{1:1}};a.equal(E.replay(g,s).phase,'over');g.sub.h[3]=0;a.equal(E.replay(g,s).t,3);
-s.h.log[1]='junk';s.h.rolls[2]='x';E.replay(g,s);console.log('ok')
+const E = require('../engine.js'), a = require('assert');
+const bots = n => [...Array(n)].map((_, i) => ({ id: 'b' + i })), table = (n, seed) => ({ order: bots(n).map(b => b.id), bots: bots(n), seed });
+const long = E.trailsFor({ order: Array(3) }), short = E.trailsFor({ order: Array(8) });
+
+// trails: neighbors differ by one, and each turns exactly once
+for (const [set, size] of [[long, 10], [short, 7]]) for (const l of set) {
+  a.equal(l.length, size);
+  const steps = l.slice(1).map((n, i) => n - l[i]);
+  a(steps.every(d => Math.abs(d) === 1)); a.equal(steps.slice(1).filter((d, i) => d !== steps[i]).length, 1);
+}
+a.equal(E.trailsFor({ order: Array(5) }), long); a.equal(E.trailsFor({ order: Array(6) }), short);
+
+// marks
+const at = l => l.map(m => [m.k, m.i]), none = [[], [], [], []], up = [false, false, false, false];
+a.deepEqual(at(E.moves(long, up, none, [3, 3, 1, 1, 1, 1], false)), [[0, 1], [1, 3], [1, 7], [2, 0], [3, 2], [3, 8]]); // the closing 6 on Plum is locked
+a.deepEqual(at(E.moves(long, up, none, [3, 4, 2, 6, 1, 1], true)), [[0, 0], [0, 1], [1, 0], [3, 3], [3, 4], [3, 6], [3, 7]]); // each trail with its own die
+a.deepEqual(at(E.moves(long, up, [[1], [3], [], []], [3, 3, 1, 1, 1, 1], false)), [[1, 7], [2, 0], [3, 2], [3, 8]]); // never back
+a(E.moves(long, up, [[0, 1, 2, 3, 4, 5], [], [], []], [3, 3, 1, 1, 1, 1], false).some(m => m.k === 0 && m.i === 9)); // six marks open the closing number
+a.deepEqual(E.play(long, up, none, [3, 3, 1, 1, 1, 1], { c: [0, 0], e: 'junk' }), none); // anything illegal is a skip
+a.deepEqual(E.play(long, up, none, [3, 3, 1, 1, 1, 1], { c: [2, 0], e: [3, 4] }), [[], [], [0], [4]]);
+
+// winning
+a(!E.moves(long, [true, false, false, false], none, [3, 3, 1, 1, 1, 1], false).some(m => m.k === 0)); // closed for everyone
+a.equal(E.score(long, [[0, 1], [2], [], []]), 3); a.equal(E.score(long, [[0, 9], [9], [8], []]), 8); a.equal(E.closes(long, [[9], [9], [8], []]), 2);
+a(E.rank(long, [[0, 1, 2], [], [], []]) > E.rank(long, [[0, 2, 4], [], [], []])); // same marks, longer run
+
+// people: a round waits for every roll and entry, bad data counts as missing
+const g = { order: ['h', 'b0'], bots: bots(1), seed: E.SEED + 'x' }, s = { h: { rolls: {}, log: {} } };
+a.deepEqual(E.replay(g, s).waiting, ['h']); s.h.log[0] = { c: [], e: [] }; a.equal(E.replay(g, s).t, 0);
+s.h.rolls[0] = [1, 2, 3, 4, 5, 6]; a.equal(E.replay(g, s).t, 1); s.h.rolls[1] = 'x'; a.equal(E.replay(g, s).rolls.h, null);
+a.deepEqual(E.replay(g, s), E.replay(g, s));
+
+for (const n of [2, 5, 6, 8, 10]) {
+  let turns = 0, most = 0, ties = 0; const N = 300;
+  for (let i = 0; i < N; i++) {
+    const r = E.replay(table(n, E.SEED + i), {}), ranks = Object.values(r.P).map(p => E.rank(r.trails, p)), top = Math.max(...ranks);
+    a(r.over); a(r.closed.filter(Boolean).length >= 2); turns += r.t; most = Math.max(most, r.t); ties += ranks.filter(x => x === top).length > 1;
+  }
+  console.log(n, 'players: rounds', (turns / N).toFixed(1), 'most', most, 'shared wins', ties / N);
+}
+console.log('ok');
