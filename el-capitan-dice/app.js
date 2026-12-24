@@ -220,7 +220,7 @@ const doing = {
   join: act(async () => { $('name').value = $('joinName').value; mem.set('name', $('name').value); await store.seat(gid, me, seatDoc(myName())); }),
   start: act(async () => store.game(gid, { open: false, order: [...seated(), ...(game.bots || []).map(b => b.id)].slice(0, MAX) })), // the roll goes around in lobby order
   view: d => { view = d.id || null; paint(); },
-  roll: act(async () => { const { st, actor } = now; if (actor && !st.rolls[actor]) await store.patch(gid, actor, { rolls: { [st.t]: E.rollDice() } }); }),
+  roll: act(async () => { const { st, actor } = now; if (actor && !st.rolls[actor]) await store.patch(gid, actor, { rolls: { [st.t]: E.rollDice(Math.random, st.faces) } }); }),
   stone: (d, el) => {
     const s = [+d.k, +d.i], box = el.getBoundingClientRect();
     if (now.second) draft = { c: draft.c || [], e: s }; else draft = { c: s };

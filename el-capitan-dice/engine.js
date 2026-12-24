@@ -4,8 +4,9 @@
   // A table's seed starts with the name of its rules, so a game already under way keeps its own.
   // shared: one player rolls for the table. limit: penalties can end the game. stack: each mark in a column is worth more
   // than the last. times: a column's points are multiplied by its marks. need: marks that open a column's last number (short: only at big tables).
-  // penalty: points a roller loses for marking nothing. hills: the older up-and-back trails.
+  // fives: big tables, whose columns stop at 10, roll dice numbered 1 to 5. penalty: points a roller loses for marking nothing. hills: the older up-and-back trails.
   const RULES = {
+    'fives-': { shared: true, limit: true, stack: true, times: true, need: 4, penalty: 20, fives: true },
     'brisk-': { shared: true, limit: true, stack: true, times: true, need: 4, penalty: 20 },
     'steady-': { shared: true, limit: true, stack: true, times: true, short: 4, penalty: 20 },
     'times-': { shared: true, limit: true, stack: true, times: true },
@@ -15,7 +16,7 @@
     'slopes-': {},
     'hills-': { hills: true },
   };
-  const SEED = 'brisk-';
+  const SEED = 'fives-';
   const rulesFor = seed => RULES[/^[a-z]+-/.exec(seed)?.[0]];
   const known = seed => !!rulesFor(seed);
   const COLORS = ['Plum', 'Green', 'Clay', 'Blue'];
@@ -47,8 +48,9 @@
     };
   }
   // Two white dice, then one die for each trail.
-  const rollDice = (r = Math.random) => Array.from({ length: 6 }, () => 1 + Math.floor(r() * 6));
-  const okRoll = r => Array.isArray(r) && r.length === 6 && r.every(x => Number.isInteger(x) && x >= 1 && x <= 6);
+  const rollDice = (r = Math.random, faces = 6) => Array.from({ length: 6 }, () => 1 + Math.floor(r() * faces));
+  const facesFor = game => rulesFor(game.seed)?.fives && game.order.length >= BIG_TABLE ? 5 : 6;
+  const okRoll = (r, faces) => Array.isArray(r) && r.length === 6 && r.every(x => Number.isInteger(x) && x >= 1 && x <= faces);
 
   // A player is one list of marked positions per trail.
   const newPlayer = () => [[], [], [], []];
@@ -109,7 +111,7 @@
   // One player rolls for the table, and the turn passes around in order. Everyone may use the white dice;
   // only the roller may then use a colored one. A round ends when every player's entry is in.
   function replay(game, seats) {
-    const trails = trailsFor(game), order = game.order, rules = rulesFor(game.seed) || {}, { shared } = rules;
+    const trails = trailsFor(game), order = game.order, rules = rulesFor(game.seed) || {}, { shared } = rules, faces = facesFor(game);
     const limit = !rules.limit ? 0 : order.length >= BIG_TABLE ? 3 : 4; // one player with this many penalties ends the game; 0 means no limit
     let P = Object.fromEntries(order.map(id => [id, newPlayer()])), closed = trails.map(() => false), news = [];
     const missed = Object.fromEntries(order.map(id => [id, 0])); // times each player rolled and marked nothing
@@ -117,11 +119,11 @@
       const shutNow = closed.filter(Boolean).length, left = trails.filter((l, k) => !closed[k] && order.some(id => hope(rules, l, P[id][k]))).length;
       const over = shutNow >= ENDS || (limit > 0 && order.some(id => missed[id] >= limit)) || shutNow + left < ENDS, roller = shared ? order[t % order.length] : null;
       const random = Object.fromEntries(order.filter(id => isBot(game, id)).map(id => [id, rng(game.seed, t + ':' + id)]));
-      const rollOf = id => random[id] ? rollDice(random[id]) : okRoll(seats[id]?.rolls?.[t]) ? seats[id].rolls[t] : null;
+      const rollOf = id => random[id] ? rollDice(random[id], faces) : okRoll(seats[id]?.rolls?.[t], faces) ? seats[id].rolls[t] : null;
       const one = shared && !over ? rollOf(roller) : null;
       const rolls = Object.fromEntries(order.map(id => [id, shared ? one : rollOf(id)]));
       const waiting = over ? [] : shared && !one ? [roller] : order.filter(id => !random[id] && !(rolls[id] && seats[id]?.log?.[t]));
-      const st = { ...rules, t, P, trails, closed, rolls, roller, missed, limit, waiting, news, over };
+      const st = { ...rules, faces, t, P, trails, closed, rolls, roller, missed, limit, waiting, news, over };
       if (over || waiting.length) return st;
       const next = Object.fromEntries(order.map(id => {
         const both = !shared || id === roller;

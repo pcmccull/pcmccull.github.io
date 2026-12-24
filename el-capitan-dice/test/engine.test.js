@@ -14,6 +14,12 @@ const hills = E.trailsFor({ order: Array(3), seed: 'hills-' + 'x' });
 a.deepEqual(hills[0], [5, 6, 7, 8, 9, 10, 9, 8, 7, 6]); a.equal(E.need({}, hills[0]), 6);
 a.equal(E.need({}, E.trailsFor({ order: Array(8), seed: 'hills-' + 'x' })[0]), 5);
 
+// dice: 1 to 5 where the numbers stop at 10, 1 to 6 where they go to 12 and at tables from before
+const facesOf = (n, seed) => E.replay({ order: bots(n).map(b => b.id), bots: [], seed }, {}).faces, rolled = n => new Set(Array.from({ length: 400 }, () => E.rollDice(Math.random, n)).flat());
+a.deepEqual([2, 5, 6, 10].map(n => facesOf(n, E.SEED)), [6, 6, 5, 5]); a.equal(facesOf(8, 'brisk-x'), 6);
+a.deepEqual([...rolled(5)].sort(), [1, 2, 3, 4, 5]); a.deepEqual([...rolled(6)].sort(), [1, 2, 3, 4, 5, 6]);
+{ const g = { order: bots(6).map(b => b.id), bots: [], seed: E.SEED }; a.deepEqual(E.replay(g, { b0: { rolls: { 0: [6, 1, 1, 1, 1, 1] }, log: {} } }).waiting, ['b0']); } // a six is not a roll here
+
 // marks
 const at = l => l.map(m => [m.k, m.i]), none = [[], [], [], []], on = (trails, more) => ({ trails, closed: [false, false, false, false], ...more });
 a.deepEqual(at(E.moves(on(long), none, [3, 3, 1, 1, 1, 1], false)), [[0, 4], [1, 4], [2, 6], [3, 6]]);
