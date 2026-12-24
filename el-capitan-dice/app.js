@@ -138,25 +138,32 @@ const die = (n, k, cls = '') => { const bg = k < 0 ? '#fff' : `var(--t${k})`, fg
 const DOG = '<svg class="dog" viewBox="0 14.8 290 297.2" aria-hidden="true"><use href="#dogArt"/></svg>';
 // A trail is a house: its first number is under the roof and its closing number is the door. A number that can be
 // marked now says what it adds to the score and how many numbers it skips.
-function trail(st, p, k, list, picks) {
-  const l = st.trails[k], marks = p[k], shut = st.closed[k], points = E.score(st, p.map((x, j) => j === k ? x : []));
-  return `<section class="trail ${shut ? 'shut' : ''}" style="--c:var(--t${k})" aria-label="${E.COLORS[k]} trail"><p>${points} <small>${points === 1 ? 'point' : 'points'}</small></p><div class="house">${l.map((n, i) => {
+// A column's points on their own, closing number included, and what one mark in it added.
+const pts = (st, p, k) => E.score(st, p.map((x, j) => j === k ? x : []));
+const added = (st, p, k, j) => pts(st, p.map(x => x.slice(0, j + 1)), k) - pts(st, p.map(x => x.slice(0, j)), k);
+const age = () => `style="animation-delay:-${Date.now() - doneAt}ms"`; // so that a repaint doesn't restart a change that is showing
+// `was` and `now` are the column's points before and after the marks just sent.
+function trail(st, p, k, list, picks, was, now) {
+  const l = st.trails[k], marks = p[k], shut = st.closed[k];
+  return `<section class="trail ${shut ? 'shut' : ''}" style="--c:var(--t${k})" aria-label="${E.COLORS[k]} trail"><p>${now !== was ? `<b class="moved" ${age()}>${was} → ${now}</b>` : `${now} <small>${now === 1 ? 'point' : 'points'}</small>`}</p><div class="house">${l.map((n, i) => {
     const on = marks.includes(i), end = i === l.length - 1, m = list.find(m => m.k === k && m.i === i), open = E.open(st, l, marks), need = E.need(st, l);
     const cls = [end && 'end', on ? 'on' : i < E.last(marks) && 'gone', m && 'can', on && picks.some(x => x?.[0] === k && x[1] === i) && 'new'].filter(Boolean).join(' ');
     const gain = m && E.score(st, E.mark(p, m)) - E.score(st, p), skips = i - E.last(marks) - 1;
     const note = m ? `<small>+${gain}${skips ? `<em>skips ${skips}</em>` : ''}</small>`
       : end && !shut && !on ? `<small>Close${open ? st.stack ? `<br>+${E.CLOSING}` : '' : `<span class="dots">${Array.from({ length: need }, (_, j) => `<i class="${j < marks.length ? 'hit' : ''}"></i>`).join('')}</span>`}</small>` : '';
-    return `<button class="stone ${cls}" ${m ? '' : 'disabled'} data-do="stone" data-k="${k}" data-i="${i}" aria-label="${E.COLORS[k]} ${n}${end ? `, closes the trail${open ? '' : `, ${marks.length} of ${need} marks`}` : ''}${on ? ', marked' : m ? `, available, adds ${gain}${skips ? `, skips ${skips}` : ''}` : ''}"><span>${n}</span>${note}</button>`;
+    const worth = on ? `<small class="worth">+${added(st, p, k, marks.indexOf(i))}</small>` : '';
+    return `<button class="stone ${cls}" ${m ? '' : 'disabled'} data-do="stone" data-k="${k}" data-i="${i}" aria-label="${E.COLORS[k]} ${n}${end ? `, closes the trail${open ? '' : `, ${marks.length} of ${need} marks`}` : ''}${on ? ', marked' : m ? `, available, adds ${gain}${skips ? `, skips ${skips}` : ''}` : ''}"><span>${n}</span>${note}${worth}</button>`;
   }).join('')}</div>${shut ? '<b>Closed</b>' : ''}</section>`;
 }
 // One small box for each penalty a player can take, crossed once it's taken.
-const penalties = (st, id) => st.limit ? `<span class="pen" role="img" aria-label="${st.missed[id]} of ${st.limit} penalties">${Array.from({ length: st.limit }, (_, i) => `<i class="${i < st.missed[id] ? 'hit' : ''}"></i>`).join('')}</span>` : '';
+const penalties = (st, id, n = st.missed[id]) => st.limit ? `<span class="pen" role="img" aria-label="${n} of ${st.limit} penalties">${Array.from({ length: st.limit }, (_, i) => `<i class="${i < n ? 'hit' : ''}"></i>`).join('')}</span>` : '';
 const list = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l.at(-1) : l[0];
 function paintGame() {
-  const st = E.replay(game, seats), my = mine().filter(id => game.order.includes(id)), actor = my.find(id => st.waiting.includes(id)) || null;
+  // Just after Done, that round stays up for a moment, so its points are seen before the next roll.
+  const held = hold && Date.now() < hold.until && hold.gid === gid, st = held ? hold.st : E.replay(game, seats), my = mine().filter(id => game.order.includes(id)), actor = held ? null : my.find(id => st.waiting.includes(id)) || null;
   const roll = actor && st.rolls[actor], key = `${st.t}:${!!roll}:${actor}`;
-  if (key !== draftKey) { draftKey = key; draft = {}; view = null; }
-  const who = game.order.includes(view) ? view : actor || my[0] || game.order[0], playing = who === actor && !!roll;
+  if (!held && key !== draftKey) { draftKey = key; draft = {}; view = null; }
+  const who = held ? hold.who : game.order.includes(view) ? view : actor || my[0] || game.order[0], playing = who === actor && !!roll;
   // Mark 1 is open until it is taken or skipped, then mark 2. With no first mark to take, go straight to the second.
   // Only the roller gets mark 2, except at older tables, where everyone has their own dice.
   const both = !st.roller || who === st.roller;
@@ -169,14 +176,17 @@ function paintGame() {
   }
   // After Done, your own picks go on your sheet right away, while the others are still choosing. Your latest picks
   // stay outlined until you pick again.
-  const sent = !st.over && my.includes(who) && st.rolls[who] && seats[who]?.log?.[st.t];
+  const sent = held ? hold.entry : !st.over && my.includes(who) && st.rolls[who] && seats[who]?.log?.[st.t];
   if (sent) p = E.play(st, p, st.rolls[who], sent, both);
+  // The score moves when Done is tapped, not while choosing.
+  const fine = sent && st.roller === who && p.flat().length === st.P[who].flat().length ? E.penalty(st) : 0, missed = id => st.missed[id] + (id === who && fine ? 1 : 0);
+  const shown = playing ? st.P[who] : p, gain = sent ? E.score(st, p) - E.score(st, st.P[who]) - fine : 0;
   const latest = sent || (draft.c?.length || draft.e ? draft : seats[who]?.log?.[st.t - 1]), picks = latest ? [latest.c, latest.e] : [];
-  $('who').innerHTML = game.order.map(id => `<button data-do="view" data-id="${esc(id)}" aria-pressed="${id === who}" class="${st.waiting.includes(id) ? 'busy' : ''} ${id === st.roller && !st.over ? 'rolls' : ''}"><b>${id === st.roller && !st.over ? ROLLER : ''}${esc(nameOf(id))} ${E.score(st, id === who ? p : st.P[id], st.missed[id])}</b>${penalties(st, id)}</button>`).join('');
+  $('who').innerHTML = game.order.map(id => `<button data-do="view" data-id="${esc(id)}" aria-pressed="${id === who}" class="${st.waiting.includes(id) ? 'busy' : ''} ${id === st.roller && !st.over ? 'rolls' : ''}"><b>${id === st.roller && !st.over ? ROLLER : ''}${esc(nameOf(id))} ${E.score(st, id === who ? shown : st.P[id], missed(id))}${id === who && gain ? `<em class="moved ${gain < 0 ? 'lost' : ''}" ${age()}>${gain < 0 ? '−' : '+'}${Math.abs(gain)}</em>` : ''}</b>${penalties(st, id, missed(id))}</button>`).join('');
   const out = st.over && st.limit ? game.order.filter(id => st.missed[id] >= st.limit) : [];
   $('say').textContent = out.length ? `${list(out.map(nameOf))} took ${st.limit} penalties` : st.over ? '' : who !== actor && view ? `${nameOf(who)}’s sheet` : my.length > 1 && actor ? `${nameOf(actor)}’s turn` : '';
   $('sheet').className = can.length ? 'choosing' : '';
-  $('sheet').innerHTML = st.trails.map((_, k) => trail(st, p, k, can, picks)).join('');
+  $('sheet').innerHTML = st.trails.map((_, k) => trail(st, p, k, can, picks, pts(st, st.P[who], k), pts(st, shown, k))).join('');
 
   const seen = playing ? roll : st.roller && !st.over && st.rolls[st.roller]; // shared dice stay in view while others choose
   const rk = seen && `${gid}:${st.t}:${st.roller || actor}`, fresh = rk && rk !== rolled; if (fresh) rolled = rk;
@@ -203,8 +213,8 @@ function paintGame() {
     btn = undo + (second ? `<button class="${fine ? 'bad' : can.length ? '' : 'go'}" data-do="done">${can.length ? 'Skip' : 'Done'}${fine || (can.length ? '<small>no cost</small>' : '')}</button>`
       : `<button data-do="skip">Skip<small>${both ? 'to color dice' : 'no cost'}</small></button>`);
   } else {
-    if (sent) { const got = picks.filter(x => x?.length).map(x => st.trails[x[0]][x[1]]); from = got.length ? `You marked ${got.join(' and ')}` : 'You skipped'; }
-    text = `Waiting for ${st.waiting.length > 3 ? st.waiting.length + ' players' : list(st.waiting.map(nameOf))}${st.roller && !seen ? ' to roll' : ''}`;
+    if (sent) { const got = picks.filter(x => x?.length).map(x => st.trails[x[0]][x[1]]); from = got.length ? `You marked ${got.join(' and ')}` : fine ? 'Nothing marked' : 'You skipped'; }
+    text = held ? gain ? `${gain < 0 ? '−' : '+'}${Math.abs(gain)} points` : 'No change' : `Waiting for ${st.waiting.length > 3 ? st.waiting.length + ' players' : list(st.waiting.map(nameOf))}${st.roller && !seen ? ' to roll' : ''}`;
   }
   if (!seen && news && !actor && !st.over) text = `${news}. ${text}`;
   const asking = !st.over && !my.length;
@@ -217,13 +227,15 @@ function paintGame() {
   if (st.over) {
     const rows = game.order.map(id => ({ id, p: st.P[id], missed: st.missed[id], rank: E.rank(st, st.P[id], st.missed[id]) })).sort((a, b) => b.rank - a.rank), top = rows.filter(x => x.rank === rows[0].rank);
     $('end').innerHTML = `<h2>${top.length === 1 && my.length === 1 && top[0].id === my[0] ? 'You win!' : `${esc(list(top.map(x => nameOf(x.id))))} ${top.length > 1 ? 'tie!' : 'wins!'}`}</h2><div class="list">${rows.map(({ id, p, missed }) => {
-      const more = [E.closes(st.trails, p) && `Closed ${list(E.COLORS.filter((_, k) => p[k].includes(st.trails[k].length - 1)))}`, missed && `Penalties −${missed * E.penalty(st)}`].filter(Boolean).join('. ');
-      return `<div class="item"><span>${esc(nameOf(id))}${more ? `<small>${more}</small>` : ''}</span><b class="slab">${E.score(st, p, missed)}</b></div>`;
+      // The columns, closing numbers and penalties that add up to the score.
+      const cols = st.trails.map((_, k) => E.column(st, p[k], k)), off = missed * E.penalty(st), closing = E.score(st, p) - cols.reduce((a, b) => a + b, 0);
+      const parts = cols.flatMap((n, k) => n ? [`<b style="background:var(--t${k})">${n}</b>`] : []).concat(closing ? `<b class="closing">${closing} closing</b>` : []).join('<i>+</i>') + (off ? `<i>−</i><b class="off">${off}</b>` : '');
+      return `<div class="item"><span>${esc(nameOf(id))}<span class="parts">${parts}</span></span><b class="slab">${E.score(st, p, missed)}</b></div>`;
     }).join('')}</div>`;
   }
   return { st, actor, second };
 }
-let now = null;
+let now = null, hold = null, doneAt = 0;
 function paint() {
   if (!gid || !game) return;
   if (game.open) { show('lobby'); paintLobby(); now = null; }
@@ -251,7 +263,12 @@ const doing = {
   },
   skip: () => { draft = { c: [] }; paint(); },
   undo: () => { draft = draft.e && E.moves(now.st, now.st.P[now.actor], now.st.rolls[now.actor], false).length ? { c: draft.c } : {}; paint(); },
-  done: act(async () => { const { st, actor } = now; if (actor && st.rolls[actor]) await store.patch(gid, actor, { log: { [st.t]: { c: draft.c || [], e: draft.e || [] } } }); }),
+  done: act(async () => {
+    const { st, actor } = now; if (!actor || !st.rolls[actor]) return;
+    const entry = { c: draft.c || [], e: draft.e || [] };
+    doneAt = Date.now(); hold = { st, who: actor, entry, gid, until: doneAt + 1900 }; setTimeout(paint, 1920);
+    try { await store.patch(gid, actor, { log: { [st.t]: entry } }); } catch (e) { hold = null; throw e; }
+  }),
   claim: act(async d => store.patch(gid, d.id, { o: me })),
   again: act(async () => {
     if (!isHost()) return;

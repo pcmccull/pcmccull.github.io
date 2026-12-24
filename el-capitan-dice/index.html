@@ -59,7 +59,6 @@ h2{font-size:24px}
 .stone small{font:700 12px/12px Cabin,sans-serif}
 .stone.gone{background:#d9e3ec66;color:#1d335080}.gone>span{text-decoration:line-through 2px}
 .stone.on{background:var(--c);color:#fff;box-shadow:inset 0 0 0 2px var(--snow)}
-.on:not(.end)>span{margin-right:15px}.on:not(.end)::after{content:"";position:absolute;right:13%;top:50%;translate:0 -65%;width:6px;height:11px;border:solid;border-width:0 3px 3px 0;rotate:42deg}
 .stone.new{box-shadow:inset 0 0 0 2px var(--snow),0 0 0 3px var(--navy);z-index:1}.choosing .stone.new{opacity:1}
 .stone.end{margin:3px 7px 1px;border-radius:15px 15px 0 0;background:var(--navy);color:#f0d3a0}.stone.end.on{background:var(--c);color:#fff}
 .dots{display:flex;gap:2px;justify-content:center;margin-top:3px}.dots i{width:6.5px;height:6.5px;border-radius:50%;box-shadow:inset 0 0 0 1.5px currentColor}.dots .hit{background:currentColor}
@@ -92,6 +91,12 @@ dialog h3{margin:0 0 6px;font-size:17px}
 @media(max-width:380px){#tray{padding-left:84px}#tray .dog{width:78px;height:110px}}
 @media(max-height:700px){#bar{padding-block:1px}#who{padding-block:5px 4px}#tray:not(.plain){min-height:126px}#tray{gap:5px;padding-block:4px 9px}#tray .dog{height:106px}#dice{min-height:50px}.stone.can{font-size:21px;margin-bottom:4px}.can small{font-size:13px;line-height:12px}.can em{font-size:10.5px;line-height:10px}}
 @media(prefers-reduced-motion:reduce){*,#snow::before{animation:none!important}}
+/* points */
+.stone .worth{font-size:15px}
+.moved{display:inline-block;animation:land .7s ease-out both}@keyframes land{from{transform:translateY(16px) scale(.7);opacity:0}60%{transform:translateY(-3px) scale(1.12);opacity:1}}
+.trail>p{position:relative;z-index:2}.trail>p .moved{background:var(--navy);color:#fff;border-radius:11px;padding:0 6px;margin:0 -6px}
+#who em{font-style:normal;margin-left:5px;padding:0 6px;border-radius:9px;background:#fff;color:#10272f}#who .lost{background:#c8371b;color:#fff}
+.parts{display:flex;flex-wrap:wrap;align-items:center;gap:3px;margin-top:6px;font-weight:700}.parts i{font-style:normal}.parts b{color:#fff;border-radius:7px;font-size:14px;line-height:20px;padding:1px 7px}.parts .closing{background:var(--navy)}.parts .off{background:#c8371b}
 </style></head><body>
 <div id="snow" aria-hidden="true"></div>
 <div id="app">
@@ -128,9 +133,9 @@ dialog h3{margin:0 0 6px;font-size:17px}
   <li><b>Winning:</b> the game ends for everyone when two trails are closed, or when one player has 4 penalties (3 with six or more players). The most points wins. Ties go to whoever closed more trails, then to the longest run without a skip.</li>
   <li><b>Bigger tables:</b> with six or more players, the trails run between 2 and 10 instead of 2 and 12, and every die is numbered 1 to 5 to match.</li></ul>
   <button class="go" id="rulesX">Got it</button></dialog>
-<script src="engine.js?v=1798139678"></script>
+<script src="engine.js?v=1798154055"></script>
 <script src="lib/mqtt.min.js"></script>
 <script src="lib/qrcode.js"></script>
-<script src="net.js?v=1798139678"></script>
-<script src="app.js?v=1798139678"></script>
+<script src="net.js?v=1798154055"></script>
+<script src="app.js?v=1798154055"></script>
 </body></html>
