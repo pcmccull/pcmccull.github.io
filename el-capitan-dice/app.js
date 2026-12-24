@@ -168,9 +168,9 @@ function paintGame() {
   }
   else if (playing) {
     const sum = roll[0] + roll[1], undo = draft.c ? '<button data-do="undo">Undo</button>' : '';
-    const got = draft.c?.length || draft.e, cost = st.roller && both && !got ? ` −${E.PENALTY}${st.missed[who] + 1 === st.limit ? ', ends game' : ''}` : ''; // what a roller pays for marking nothing
+    const got = draft.c?.length || draft.e, cost = st.roller && both && !got ? ` −${E.PENALTY}${st.missed[who] + 1 === st.limit ? ', ends game' : ''}` : ''; // what a roller pays for marking nothing
     text = !second ? `Tap ${/^(8|11)$/.test(sum) ? 'an' : 'a'} ${sum}` : can.length ? 'White + color: tap one' : got ? '' : draft.c ? 'Skipped' : 'No match';
-    btn = undo + (second ? `<button class="${can.length ? '' : 'go'}" data-do="done">${can.length ? 'Skip' : 'Done'}${cost}</button>` : '<button data-do="skip">Skip</button>');
+    btn = undo + (second ? `<button class="${can.length ? '' : 'go'} ${cost ? 'bad' : ''}" data-do="done">${can.length ? 'Skip' : 'Done'}${cost}</button>` : '<button data-do="skip">Skip</button>');
   } else text = `Waiting for ${st.waiting.length > 3 ? st.waiting.length + ' players' : list(st.waiting.map(nameOf))}${st.roller && !seen ? ' to roll' : ''}`;
   if (!seen && news && !actor && !st.over) text = `${news}. ${text}`;
   $('tray').innerHTML = `${dice}<div class="row">${text ? `<p>${esc(text)}</p>` : ''}${btn}</div>`
